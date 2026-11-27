@@ -50,6 +50,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.core.IsNull.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -65,6 +66,7 @@ import static uk.gov.pay.connector.charge.model.domain.FeeSubType.FIXED;
 import static uk.gov.pay.connector.charge.model.domain.FeeSubType.INTERCHANGE;
 import static uk.gov.pay.connector.charge.model.domain.FeeSubType.SCHEME_FEE;
 import static uk.gov.pay.connector.charge.model.domain.FeeSubType.VARIABLE;
+import static uk.gov.pay.connector.charge.model.domain.FeeType.ADYEN_SELLER_SPLIT;
 import static uk.gov.pay.connector.charge.model.domain.FeeType.FRAUD_PROTECTION;
 import static uk.gov.pay.connector.charge.model.domain.FeeType.GATEWAY;
 import static uk.gov.pay.connector.charge.model.domain.FeeType.TRANSACTION;
@@ -199,6 +201,30 @@ class AdyenTransferNotificationHandlerForFeesTest {
         }
 
         @Test
+        void shouldProcessCaptureTransferForBalanceAccount() {
+            AdyenTransferNotification adyenTransferNotification = buildNotification(CHARGE_EXTERNAL_ID, null,
+                    "capture", "captured", "BalanceAccount", "some desc", 900L, "test");
+
+            when(mockChargeService.findChargeByExternalId(CHARGE_EXTERNAL_ID)).thenReturn(chargeEntity);
+            when(mockAdyenGatewayConfig.getPaymentOrRefundGatewayFeeInPence()).thenReturn(10);
+            when(mockAdyenGatewayConfig.getFraudAvoidanceFeeInPence()).thenReturn(20);
+            when(instantSource.instant()).thenReturn(NOW);
+
+            handler.process(adyenTransferNotification);
+
+            verify(mockChargeService).findChargeByExternalId(CHARGE_EXTERNAL_ID);
+            verify(mockFeeDao, times(1))
+                    .insertChargeFeeIfAbsent(argumentCaptor.capture(), eq(chargeEntity.getId()));
+            verify(mockFeeProcessingLockDao).insertIfAbsent(chargeEntity.getId());
+            verify(mockFeeProcessingLockDao).lockForProcessing(chargeEntity.getId());
+
+            FeeEntity feeEntity = argumentCaptor.getValue();
+            assertThat(feeEntity.getFeeType(), is(ADYEN_SELLER_SPLIT));
+            assertNull(feeEntity.getFeeSubType());
+            assertThat(feeEntity.getAmountDue(), is(900L));
+        }
+
+        @Test
         void shouldEmitFeeIncurredEvent() throws QueueException {
             AdyenTransferNotification adyenTransferNotification = buildNotification(CHARGE_EXTERNAL_ID, null,
                     "capture", "captured", "Commission", "Fixed", 100L, "test");
@@ -237,6 +263,42 @@ class AdyenTransferNotificationHandlerForFeesTest {
         }
 
         @Test
+        void shouldEmitFeeIncurredEventWhenVariableFeeIsMissingButFeeSumIsCorrect() throws QueueException {
+            AdyenTransferNotification adyenTransferNotification = buildNotification(CHARGE_EXTERNAL_ID, null,
+                    "capture", "captured", "Commission", "Fixed", 50L, "test");
+
+            when(instantSource.instant()).thenReturn(NOW);
+            chargeEntity.addFee(createFeeEntity(chargeEntity, GATEWAY, null, 1L));
+            chargeEntity.addFee(createFeeEntity(chargeEntity, FRAUD_PROTECTION, null, 1L));
+            chargeEntity.addFee(createFeeEntity(chargeEntity, TRANSACTION, FIXED, 2L));
+            chargeEntity.addFee(createFeeEntity(chargeEntity, ADYEN_SELLER_SPLIT, null, 996L));
+
+            when(mockAdyenGatewayConfig.getPaymentOrRefundGatewayFeeInPence()).thenReturn(10);
+            when(mockAdyenGatewayConfig.getFraudAvoidanceFeeInPence()).thenReturn(20);
+            when(mockFeeDao.insertChargeFeeIfAbsent(any(FeeEntity.class), eq(chargeEntity.getId()))).thenReturn(true);
+            when(mockChargeService.findChargeByExternalId(CHARGE_EXTERNAL_ID)).thenReturn(chargeEntity);
+
+            handler.process(adyenTransferNotification);
+
+            verify(mockEventService).emitEvent(argumentCaptorForEvent.capture(), eq(false));
+
+            FeeIncurredEvent event = (FeeIncurredEvent) argumentCaptorForEvent.getAllValues().getFirst();
+
+            assertThat(event.getEventType(), is("FEE_INCURRED_EVENT"));
+            assertThat(event.getResourceExternalId(), is(CHARGE_EXTERNAL_ID));
+
+            FeeIncurredEventDetails eventDetails = (FeeIncurredEventDetails) event.getEventDetails();
+            assertThat(eventDetails.getFee(), is(4L));
+            assertThat(eventDetails.getNetAmount(), is(996L));
+            assertThat(eventDetails.getFeeBreakdown(), hasSize(3));
+
+            assertThat(eventDetails.getFeeBreakdown(), containsInAnyOrder(
+                    Fee.of(GATEWAY, 1L, null),
+                    Fee.of(FRAUD_PROTECTION, 1L, null),
+                    Fee.of(TRANSACTION, 2L, FIXED)
+            ));
+        }
+        @Test
         void shouldNotEmitFeeIncurredEventIfFeesIsNotInserted() {
             AdyenTransferNotification adyenTransferNotification = buildNotification(CHARGE_EXTERNAL_ID, null,
                     "capture", "captured", "Commission", "Fixed", 100L, "test");
@@ -250,7 +312,7 @@ class AdyenTransferNotificationHandlerForFeesTest {
         }
 
         @Test
-        void shouldNotEmitFeeIncurredEventWhenAllExceptedFeeRecordsAreNotAvailable() {
+        void shouldNotEmitFeeIncurredEventWhenAllExpectedFeeRecordsAreNotAvailableAndFeeSumIsNotEqualToChargeAmount() {
             AdyenTransferNotification adyenTransferNotification = buildNotification(CHARGE_EXTERNAL_ID, null,
                     "capture", "captured", "Commission", "Fixed", 100L, "test");
 
@@ -258,6 +320,7 @@ class AdyenTransferNotificationHandlerForFeesTest {
             chargeEntity.addFee(createFeeEntity(chargeEntity, TRANSACTION, FIXED, 10L));
             chargeEntity.addFee(createFeeEntity(chargeEntity, GATEWAY, null, 1L));
             chargeEntity.addFee(createFeeEntity(chargeEntity, FRAUD_PROTECTION, null, 1L));
+            chargeEntity.addFee(createFeeEntity(chargeEntity, ADYEN_SELLER_SPLIT, null, 888L));
 
             when(mockFeeDao.insertChargeFeeIfAbsent(any(FeeEntity.class), eq(chargeEntity.getId()))).thenReturn(true);
             when(mockChargeService.findChargeByExternalId(CHARGE_EXTERNAL_ID)).thenReturn(chargeEntity);
