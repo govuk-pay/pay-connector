@@ -69,7 +69,7 @@ public class ChargesApiResourceCreateProviderCredentialsIT {
                     .statusCode(Response.Status.CREATED.getStatusCode())
                     .contentType(JSON)
                     .body("payment_provider", is("worldpay"))
-                    .extract().body().jsonPath().get("charge_id");
+                    .extract().body().path("charge_id").toString();
 
             //assert that the correct credential is recorded against the charge 
             Map<String, Object> charge = app.getDatabaseTestHelper().getChargeByExternalId(chargeId);
@@ -214,7 +214,7 @@ public class ChargesApiResourceCreateProviderCredentialsIT {
                     .statusCode(Response.Status.CREATED.getStatusCode())
                     .contentType(JSON)
                     .body("payment_provider", is("worldpay"))
-                    .extract().body().jsonPath().get("charge_id");
+                    .extract().body().path("charge_id").toString();
 
             //assert that the correct credential is recorded against the charge 
             Map<String, Object> charge = app.getDatabaseTestHelper().getChargeByExternalId(chargeId);

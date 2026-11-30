@@ -102,7 +102,7 @@ public class StateTransitionsIT {
                 .statusCode(202);
         Thread.sleep(500L);
 
-        String refundId = response.extract().response().jsonPath().get("refund_id");
+        String refundId = response.extract().response().path("refund_id").toString();
 
         List<Message> messages = readMessagesFromEventQueue();
 

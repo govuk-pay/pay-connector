@@ -307,8 +307,8 @@ public class GatewayAccountResourceCreateIT {
                     .body("links[0].method", is("GET"))
                     .extract()
                     .body()
-                    .jsonPath()
-                    .getString("gateway_account_id");
+                    .path("gateway_account_id")
+                    .toString();
             var gatewayAccount = gatewayAccountDao.findById(Long.valueOf(gatewayAccountId));
             assertThat(gatewayAccount.isPresent(), is(true));
 
@@ -352,8 +352,8 @@ public class GatewayAccountResourceCreateIT {
                     .body("send_payer_ip_address_to_gateway", is(false))
                     .extract()
                     .body()
-                    .jsonPath()
-                    .getString("gateway_account_id");
+                    .path("gateway_account_id")
+                    .toString();
 
             var gatewayAccount = gatewayAccountDao.findById(Long.valueOf(accountId));
             assertTrue(gatewayAccount.isPresent());
@@ -400,8 +400,8 @@ public class GatewayAccountResourceCreateIT {
                     .body("send_payer_ip_address_to_gateway", is(false))
                     .extract()
                     .body()
-                    .jsonPath()
-                    .getString("gateway_account_id");
+                    .path("gateway_account_id")
+                    .toString();
 
             var gatewayAccount = gatewayAccountDao.findById(Long.valueOf(accountId));
 
@@ -453,7 +453,7 @@ public class GatewayAccountResourceCreateIT {
                     .body("gateway_account_id", is(notNullValue()))
                     .body("type", is("test"));
 
-            var gatewayAccountId = response.extract().body().jsonPath().getString("gateway_account_id");
+            var gatewayAccountId = response.extract().body().path("gateway_account_id").toString();
             var gatewayAccount = gatewayAccountDao.findById(Long.valueOf(gatewayAccountId));
             assertThat(gatewayAccount.isPresent(), is(true));
 

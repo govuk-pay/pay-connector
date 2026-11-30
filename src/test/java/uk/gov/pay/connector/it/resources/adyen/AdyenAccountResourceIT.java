@@ -153,7 +153,7 @@ public class AdyenAccountResourceIT {
                 .body("gateway_account_credentials[0].credentials.balance_account_id", is("BA0000000000000000000001"))
                 .body("gateway_account_credentials[0].external_id", is(notNullValue(String.class)));
 
-        int accountId = app.givenSetup().get(format("/v1/api/service/%s/account/test", serviceId)).jsonPath().get("gateway_account_id");
+        int accountId = app.givenSetup().get(format("/v1/api/service/%s/account/test", serviceId)).path("gateway_account_id");
 
         var adyenAccountSetupTaskEntities = app.getDatabaseTestHelper().getAdyenAccountSetupTaskEntities(accountId);
         var gatewayAccountCredentialId = app.getDatabaseTestHelper().getGatewayAccountCredentialByPaymentProvider(accountId, ADYEN.getName());
@@ -381,7 +381,7 @@ public class AdyenAccountResourceIT {
                 .body("gateway_account_credentials[1].credentials.balance_account_id", is("BA0000000000000000000001"))
                 .body("gateway_account_credentials[1].external_id", is(notNullValue(String.class)));
 
-        int accountId = app.givenSetup().get(format("/v1/api/service/%s/account/test", serviceId)).jsonPath().get("gateway_account_id");
+        int accountId = app.givenSetup().get(format("/v1/api/service/%s/account/test", serviceId)).path("gateway_account_id");
 
         var adyenAccountSetupTaskEntities = app.getDatabaseTestHelper().getAdyenAccountSetupTaskEntities(accountId);
         var gatewayAccountCredentialId = app.getDatabaseTestHelper().getGatewayAccountCredentialByPaymentProvider(accountId, ADYEN.getName());
