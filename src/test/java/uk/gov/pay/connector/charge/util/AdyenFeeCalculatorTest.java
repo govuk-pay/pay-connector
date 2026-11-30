@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import uk.gov.pay.connector.charge.model.domain.FeeSubType;
+import uk.gov.pay.connector.charge.model.domain.FeeType;
 import uk.gov.pay.connector.fee.model.Fee;
 import uk.gov.pay.connector.queue.tasks.handlers.adyen.fee.AdyenFeeTransferType;
 
@@ -22,6 +23,7 @@ import static uk.gov.pay.connector.charge.model.domain.FeeSubType.FIXED;
 import static uk.gov.pay.connector.charge.model.domain.FeeSubType.INTERCHANGE;
 import static uk.gov.pay.connector.charge.model.domain.FeeSubType.SCHEME_FEE;
 import static uk.gov.pay.connector.charge.model.domain.FeeSubType.VARIABLE;
+import static uk.gov.pay.connector.charge.model.domain.FeeType.ADYEN_SELLER_SPLIT;
 import static uk.gov.pay.connector.charge.model.domain.FeeType.FRAUD_PROTECTION;
 import static uk.gov.pay.connector.charge.model.domain.FeeType.GATEWAY;
 import static uk.gov.pay.connector.charge.model.domain.FeeType.TRANSACTION;
@@ -61,20 +63,21 @@ class AdyenFeeCalculatorTest {
 
     @ParameterizedTest
     @MethodSource("expectedFeeSubTypesForFeeTransferType")
-    void shouldGenerateFeeForDifferentFeeTypes(AdyenFeeTransferType adyenFeeTransferType, FeeSubType expectedFeeSubType) {
+    void shouldGenerateFeeForDifferentFeeTypes(AdyenFeeTransferType adyenFeeTransferType, FeeType feeType, FeeSubType expectedFeeSubType) {
         long feeAmount = 40;
 
         List<Fee> result = generateFeeList(adyenFeeTransferType, feeAmount, 0, 0);
 
         assertEquals(1, result.size());
-        assertEquals(Fee.of(TRANSACTION, feeAmount, expectedFeeSubType), result.get(0));
+        assertEquals(Fee.of(feeType, feeAmount, expectedFeeSubType), result.getFirst());
     }
 
     private static Stream<Arguments> expectedFeeSubTypesForFeeTransferType() {
         return Stream.of(
-                Arguments.of(AdyenFeeTransferType.VARIABLE_COMMISSION, FeeSubType.VARIABLE),
-                Arguments.of(AdyenFeeTransferType.INTERCHANGE, FeeSubType.INTERCHANGE),
-                Arguments.of(AdyenFeeTransferType.SCHEME_FEE, FeeSubType.SCHEME_FEE)
+                Arguments.of(AdyenFeeTransferType.VARIABLE_COMMISSION, TRANSACTION, FeeSubType.VARIABLE),
+                Arguments.of(AdyenFeeTransferType.INTERCHANGE, TRANSACTION, FeeSubType.INTERCHANGE),
+                Arguments.of(AdyenFeeTransferType.SCHEME_FEE, TRANSACTION, FeeSubType.SCHEME_FEE),
+                Arguments.of(AdyenFeeTransferType.BALANCE_ACCOUNT, ADYEN_SELLER_SPLIT, null)
         );
     }
 
@@ -98,16 +101,15 @@ class AdyenFeeCalculatorTest {
 
         assertEquals("Cannot calculate fees for UNSUPPORTED", exception.getMessage());
     }
-    
+
     @Nested
     @DisplayName("hasAllExpectedFeeRecordsForAdyen")
     class HasAllExpectedFeeRecordsForAdyen {
-        
         @ParameterizedTest(name = "{0}")
         @MethodSource("validAdyenChargesWithExpectedFeeRecords")
         void shouldReportAllExpectedAdyenFeeRecordsAsAvailableForEachValidTransactionCombination(String testName,
-                                                                                                 List<Fee> fees) {
-            assertTrue(hasAllExpectedFeeRecordsForAdyen(fees));
+                                                                                                 List<Fee> fees, Long chargeAmount) {
+            assertTrue(hasAllExpectedFeeRecordsForAdyen(fees, chargeAmount));
         }
 
         private static Stream<Arguments> validAdyenChargesWithExpectedFeeRecords() {
@@ -118,39 +120,39 @@ class AdyenFeeCalculatorTest {
                                     Fee.of(GATEWAY, 5L),
                                     Fee.of(FRAUD_PROTECTION, 1L),
                                     Fee.of(TRANSACTION, 7L, FIXED),
-                                    Fee.of(TRANSACTION, 3L, VARIABLE)
-                            )),
+                                    Fee.of(TRANSACTION, 3L, VARIABLE)), 32L),
                     Arguments.of("fixed, interchange and scheme fee",
                             List.of(
                                     Fee.of(GATEWAY, 5L),
                                     Fee.of(FRAUD_PROTECTION, 1L),
                                     Fee.of(TRANSACTION, 7L, FIXED),
                                     Fee.of(TRANSACTION, 2L, INTERCHANGE),
-                                    Fee.of(TRANSACTION, 1L, SCHEME_FEE))
-                    ),
+                                    Fee.of(TRANSACTION, 1L, SCHEME_FEE)), 32L),
                     Arguments.of("variable",
                             List.of(
                                     Fee.of(GATEWAY, 5L),
                                     Fee.of(FRAUD_PROTECTION, 1L),
-                                    Fee.of(TRANSACTION, 3L, VARIABLE))
-                    ),
+                                    Fee.of(TRANSACTION, 3L, VARIABLE)), 10L),
                     Arguments.of("only use transaction fees with a valid sub type",
                             List.of(
                                     Fee.of(GATEWAY, 5L),
                                     Fee.of(FRAUD_PROTECTION, 1L),
                                     Fee.of(TRANSACTION, 10L),
-                                    Fee.of(TRANSACTION, 7L, VARIABLE)
-                            )
-                    )
+                                    Fee.of(TRANSACTION, 7L, VARIABLE)), 25L),
+                    Arguments.of("missing variable but fee sum adds up to charge amount",
+                            List.of(
+                                    Fee.of(GATEWAY, 5L),
+                                    Fee.of(FRAUD_PROTECTION, 1L),
+                                    Fee.of(TRANSACTION, 7L, FIXED),
+                                    Fee.of(ADYEN_SELLER_SPLIT, 1L, null)), 14L)
             );
         }
-
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("invalidAdyenChargesWithMissingOrUnsupportedFeeRecords")
         void shouldReportAdyenFeeRecordsAsUnavailableForInvalidFeeCombinations(String testName,
                                                                                List<Fee> fees) {
-            assertFalse(hasAllExpectedFeeRecordsForAdyen(fees));
+            assertFalse(hasAllExpectedFeeRecordsForAdyen(fees, 10L));
         }
 
         private static Stream<Arguments> invalidAdyenChargesWithMissingOrUnsupportedFeeRecords() {
@@ -217,9 +219,9 @@ class AdyenFeeCalculatorTest {
 
         @Test
         void shouldReturnFalseWhenFeeListIsNullOrEmpty() {
-            assertFalse(hasAllExpectedFeeRecordsForAdyen(null));
-            assertFalse(hasAllExpectedFeeRecordsForAdyen(List.of()));
-            assertFalse(hasAllExpectedFeeRecordsForAdyen(Collections.singletonList(null)));
+            assertFalse(hasAllExpectedFeeRecordsForAdyen(null, 1L));
+            assertFalse(hasAllExpectedFeeRecordsForAdyen(List.of(), 1L));
+            assertFalse(hasAllExpectedFeeRecordsForAdyen(Collections.singletonList(null), 1L));
         }
     }
 }
