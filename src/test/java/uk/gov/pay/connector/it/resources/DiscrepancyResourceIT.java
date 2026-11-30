@@ -1,7 +1,9 @@
 package uk.gov.pay.connector.it.resources;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import uk.gov.pay.connector.charge.model.domain.ChargeStatus;
@@ -20,11 +22,11 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static io.restassured.http.ContentType.JSON;
+import static jakarta.ws.rs.core.HttpHeaders.CONTENT_TYPE;
+import static jakarta.ws.rs.core.MediaType.TEXT_XML;
 import static java.time.temporal.ChronoUnit.DAYS;
 import static java.time.temporal.ChronoUnit.HOURS;
 import static java.util.Collections.singletonList;
-import static jakarta.ws.rs.core.HttpHeaders.CONTENT_TYPE;
-import static jakarta.ws.rs.core.MediaType.TEXT_XML;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -57,12 +59,15 @@ public class DiscrepancyResourceIT {
         
         app.getWorldpayMockClient().mockAuthorisationQuerySuccess();
 
-        List<JsonNode> results = testBaseExtension.getConnectorRestApiClient()
+        JsonNode root = testBaseExtension.getConnectorRestApiClient()
                 .getDiscrepancyReport(toJson(Arrays.asList(chargeId, chargeId2)))
                 .statusCode(200)
                 .contentType(JSON)
-                .extract().body().jsonPath().getList(".", JsonNode.class);
+                .extract()
+                .as(JsonNode.class);
 
+        List<JsonNode> results = new ObjectMapper().convertValue(root, new TypeReference<List<JsonNode>>() {});
+        
         assertEquals(2, results.size());
 
         assertEquals("AUTHORISATION SUCCESS", results.getFirst().get("gatewayStatus").asText());
@@ -93,11 +98,13 @@ public class DiscrepancyResourceIT {
         app.getLedgerStub().returnLedgerTransaction(charge.getExternalChargeId(), charge, null);
         app.getWorldpayMockClient().mockAuthorisationQuerySuccess();
 
-        List<JsonNode> results = testBaseExtension.getConnectorRestApiClient()
+        JsonNode root = testBaseExtension.getConnectorRestApiClient()
                 .getDiscrepancyReport(toJson(singletonList(charge.getExternalChargeId())))
                 .statusCode(200)
                 .contentType(JSON)
-                .extract().body().jsonPath().getList(".", JsonNode.class);
+                .extract().as(JsonNode.class);
+        
+        List<JsonNode> results = new ObjectMapper().convertValue(root, new TypeReference<List<JsonNode>>() {});
 
         assertEquals(1, results.size());
 
@@ -117,11 +124,13 @@ public class DiscrepancyResourceIT {
         
         mockAuthorisationQueryAndCancel(load(WORLDPAY_AUTHORISATION_FAILED_RESPONSE));
 
-        List<JsonNode> results = testBaseExtension.getConnectorRestApiClient()
+        JsonNode root = testBaseExtension.getConnectorRestApiClient()
                 .getDiscrepancyReport(toJson(Arrays.asList(chargeId)))
                 .statusCode(200)
                 .contentType(JSON)
-                .extract().body().jsonPath().getList(".", JsonNode.class);
+                .extract().as(JsonNode.class);
+
+        List<JsonNode> results = new ObjectMapper().convertValue(root, new TypeReference<List<JsonNode>>() {});
 
         assertEquals(1, results.size());
 
@@ -158,11 +167,14 @@ public class DiscrepancyResourceIT {
         
         mockAuthorisationQueryAndCancel(load(WORLDPAY_AUTHORISATION_SUCCESS_RESPONSE));
 
-        List<JsonNode> results = testBaseExtension.getConnectorRestApiClient()
+        JsonNode root = testBaseExtension.getConnectorRestApiClient()
                 .resolveDiscrepancies(toJson(Arrays.asList(chargeId, chargeId2)))
                 .statusCode(200)
                 .contentType(JSON)
-                .extract().body().jsonPath().getList(".", JsonNode.class);
+                .extract()
+                .as(JsonNode.class);
+
+        List<JsonNode> results = new ObjectMapper().convertValue(root, new TypeReference<List<JsonNode>>() {});
 
         assertEquals(2, results.size());
 

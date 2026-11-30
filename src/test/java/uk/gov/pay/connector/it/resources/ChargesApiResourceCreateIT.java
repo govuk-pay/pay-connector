@@ -258,7 +258,7 @@ public class ChargesApiResourceCreateIT {
                     .body("authorisation_mode", is("moto_api"))
                     .body("return_url", is(nullValue()));
 
-            ArrayList<Map<String, Object>> links = getChargeResponse.extract().body().jsonPath().get("links");
+            ArrayList<Map<String, Object>> links = getChargeResponse.extract().body().path("links");
             var authLink = links.stream().filter(link -> link.get("rel").toString().equals("auth_url_post")).findFirst().get();
             assertThat(authLink.get("method").toString(), is("POST"));
             assertThat(authLink.get("type"), is("application/json"));
@@ -803,7 +803,7 @@ public class ChargesApiResourceCreateIT {
                     .body("authorisation_mode", is("moto_api"))
                     .body("return_url", is(nullValue()));
 
-            ArrayList<Map<String, Object>> links = getChargeResponse.extract().body().jsonPath().get("links");
+            ArrayList<Map<String, Object>> links = getChargeResponse.extract().body().path("links");
             var authLink = links.stream().filter(link -> link.get("rel").toString().equals("auth_url_post")).findFirst().get();
             assertThat(authLink.get("method").toString(), is("POST"));
             assertThat(authLink.get("type"), is("application/json"));
