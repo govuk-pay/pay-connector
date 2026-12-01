@@ -1416,15 +1416,21 @@ public class DatabaseTestHelper {
             handle.createUpdate("UPDATE gateway_account_credentials SET state = 'RETIRED', active_end_date = NOW() WHERE gateway_account_id = :gatewayAccountId")
                     .bind("gatewayAccountId", gatewayAccountId)
                     .execute();
-            handle.createUpdate("UPDATE gateway_accounts SET disabled = true WHERE id = :gatewayAccountId")
-                    .bind("gatewayAccountId", gatewayAccountId)
-                    .execute();
         });
     }
 
     public Map<String, Object> getGatewayAccountCredentials(long gatewayAccountId) {
         return jdbi.withHandle(handle ->
                 handle.createQuery("SELECT * FROM gateway_account_credentials WHERE gateway_account_id = :gatewayAccountId")
+                        .bind("gatewayAccountId", gatewayAccountId)
+                        .mapToMap()
+                        .one()
+        );
+    }
+
+    public Map<String, Object> getGatewayAccount(long gatewayAccountId) {
+        return jdbi.withHandle(handle ->
+                handle.createQuery("SELECT * FROM gateway_accounts WHERE id = :gatewayAccountId")
                         .bind("gatewayAccountId", gatewayAccountId)
                         .mapToMap()
                         .one()

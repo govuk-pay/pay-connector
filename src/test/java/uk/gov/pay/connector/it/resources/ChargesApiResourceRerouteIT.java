@@ -1,66 +1,32 @@
 package uk.gov.pay.connector.it.resources;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import io.restassured.response.ValidatableResponse;
 import jakarta.ws.rs.core.Response.Status;
-import org.hamcrest.CoreMatchers;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.Mock;
-import org.mockito.Mockito;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
 import uk.gov.pay.connector.extension.AppWithPostgresAndSqsExtension;
 import uk.gov.pay.connector.gateway.PaymentGatewayName;
-import uk.gov.pay.connector.gatewayaccount.model.AdyenGatewayAccountRequest;
-import uk.gov.pay.connector.gatewayaccount.model.AdyenGatewayAccountRequestFixture;
 import uk.gov.pay.connector.gatewayaccount.model.GatewayAccountType;
-import uk.gov.pay.connector.it.base.ITestBaseExtension;
-import uk.gov.pay.connector.it.dao.DatabaseFixtures;
-import uk.gov.pay.connector.paymentinstrument.model.PaymentInstrumentStatus;
-import uk.gov.pay.connector.util.AddAgreementParams;
-import uk.gov.pay.connector.util.AddPaymentInstrumentParams;
-import uk.gov.service.payments.commons.model.AgreementPaymentType;
-import uk.gov.service.payments.commons.model.ErrorIdentifier;
-import uk.gov.service.payments.commons.model.Source;
 
-import java.sql.Timestamp;
-import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
 
 import static io.dropwizard.testing.ConfigOverride.config;
 import static io.restassured.http.ContentType.JSON;
-import static jakarta.ws.rs.core.Response.Status.BAD_REQUEST;
-import static jakarta.ws.rs.core.Response.Status.NOT_FOUND;
 import static jakarta.ws.rs.core.Response.Status.OK;
 import static java.lang.String.format;
-import static java.time.temporal.ChronoUnit.MILLIS;
 import static java.time.temporal.ChronoUnit.SECONDS;
-import static java.util.UUID.randomUUID;
-import static org.apache.hc.core5.http.HttpStatus.SC_UNPROCESSABLE_CONTENT;
 import static org.exparity.hamcrest.date.ZonedDateTimeMatchers.within;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.hasSize;
@@ -69,33 +35,15 @@ import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.text.MatchesPattern.matchesPattern;
-import static org.junit.jupiter.params.provider.EnumSource.Mode.EXCLUDE;
-import static org.mockito.Mockito.*;
 import static uk.gov.pay.connector.charge.model.domain.ChargeStatus.CREATED;
-import static uk.gov.pay.connector.client.cardid.model.CardInformationFixture.aCardInformation;
-import static uk.gov.pay.connector.common.model.api.ExternalChargeState.EXTERNAL_STARTED;
-import static uk.gov.pay.connector.events.model.ResourceType.AGREEMENT;
+import static uk.gov.pay.connector.gateway.PaymentGatewayName.STRIPE;
 import static uk.gov.pay.connector.it.base.ITestBaseExtension.AMOUNT;
-import static uk.gov.pay.connector.it.base.ITestBaseExtension.JSON_AMOUNT_KEY;
-import static uk.gov.pay.connector.it.base.ITestBaseExtension.JSON_CHARGE_KEY;
-import static uk.gov.pay.connector.it.base.ITestBaseExtension.JSON_DESCRIPTION_KEY;
-import static uk.gov.pay.connector.it.base.ITestBaseExtension.JSON_DESCRIPTION_VALUE;
-import static uk.gov.pay.connector.it.base.ITestBaseExtension.JSON_MESSAGE_KEY;
-import static uk.gov.pay.connector.it.base.ITestBaseExtension.JSON_REFERENCE_KEY;
-import static uk.gov.pay.connector.it.base.ITestBaseExtension.JSON_REFERENCE_VALUE;
-import static uk.gov.pay.connector.it.base.ITestBaseExtension.JSON_RETURN_URL_KEY;
-import static uk.gov.pay.connector.it.base.ITestBaseExtension.RETURN_URL;
 import static uk.gov.pay.connector.matcher.ResponseContainsLinkMatcher.containsLink;
 import static uk.gov.pay.connector.matcher.ZoneDateTimeAsStringWithinMatcher.isWithin;
-import static uk.gov.pay.connector.util.AddAgreementParams.AddAgreementParamsBuilder.anAddAgreementParams;
-import static uk.gov.pay.connector.util.AddPaymentInstrumentParams.AddPaymentInstrumentParamsBuilder.anAddPaymentInstrumentParams;
 import static uk.gov.pay.connector.util.JsonEncoder.toJson;
 import static uk.gov.pay.connector.util.NumberMatcher.isNumber;
 import static uk.gov.pay.connector.util.RandomTestDataGeneratorUtils.secureRandomLong;
-import static uk.gov.service.payments.commons.model.ErrorIdentifier.CARD_NUMBER_IN_PAYMENT_LINK_REFERENCE_REJECTED;
-import static uk.gov.service.payments.commons.model.ErrorIdentifier.NON_HTTPS_RETURN_URL_NOT_ALLOWED_FOR_A_LIVE_ACCOUNT;
 import static uk.gov.service.payments.commons.model.Source.CARD_API;
-import static uk.gov.service.payments.commons.model.Source.CARD_PAYMENT_LINK;
 
 @DisplayNameGeneration(DisplayNameGenerator.ReplaceUnderscores.class)
 public class ChargesApiResourceRerouteIT {
@@ -105,14 +53,12 @@ public class ChargesApiResourceRerouteIT {
             config("eventQueue.eventQueueEnabled", "true"),
             config("captureProcessConfig.backgroundProcessingEnabled", "true"));
 
-    private String adyenGatewayAccountId;
-    private String stripeGatewayAccountId;
-    
+    private String gatewayAccountId;
     private static final String VALID_SERVICE_ID = "valid-service-id";
 
     @BeforeEach
     void setup() {
-        stripeGatewayAccountId = app.givenSetup()
+        gatewayAccountId = app.givenSetup()
                 .body(toJson(Map.of(
                         "service_id", VALID_SERVICE_ID,
                         "type", GatewayAccountType.TEST,
@@ -128,22 +74,11 @@ public class ChargesApiResourceRerouteIT {
                 .statusCode(201)
                 .extract().path("gateway_account_id");
 
+        app.getDatabaseTestHelper().retireGatewayAccountCredentials(Long.parseLong(gatewayAccountId));
+
         app.givenSetup()
                 .body(toJson(Map.of(
-                        "op", "replace",
-                        "path", "disabled",
-                        "value", true
-                )))
-                .patch("/v1/api/accounts/" + stripeGatewayAccountId)
-                .then()
-                .statusCode(200);
-
-        adyenGatewayAccountId = app.givenSetup()
-                .body(toJson(Map.of(
-                        "service_id", VALID_SERVICE_ID,
-                        "type", GatewayAccountType.TEST,
                         "payment_provider", PaymentGatewayName.ADYEN.getName(),
-                        "service_name", "my-test-service-name",
                         "credentials", Map.of(
                                 "legal_entity_id", "LEM0000000000000001",
                                 "store_id", "ST00000000000000000000001",
@@ -151,11 +86,12 @@ public class ChargesApiResourceRerouteIT {
                                 "balance_account_id", "BA0000000000000000000001"
                         )
                 )))
-                .post("/v1/api/accounts")
+                .post("/v1/api/accounts/" + gatewayAccountId + "/credentials")
                 .then()
                 .log().ifValidationFails()
-                .statusCode(201)
-                .extract().path("gateway_account_id");
+                .statusCode(200);
+        
+//        app.getDatabaseTestHelper().getGatewayAccountCredentials(Long.parseLong(gatewayAccountId));
 
     }
 
@@ -175,14 +111,14 @@ public class ChargesApiResourceRerouteIT {
                             "metadata", Map.of(),
                             "source", CARD_API)
                     ))
-                    .post(format("/v1/api/accounts/%s/charges", adyenGatewayAccountId))
+                    .post(format("/v1/api/accounts/%s/charges", gatewayAccountId))
                     .then()
                     .statusCode(Status.CREATED.getStatusCode())
                     .body("charge_id", is(notNullValue()))
                     .body("amount", isNumber(6234L))
                     .body("reference", is("Test reference"))
                     .body("description", is("Test description"))
-                    .body("payment_provider", is("adyen"))
+                    .body("payment_provider", is("stripe"))
                     .body("return_url", is("http://service.local/success-page/"))
                     .body("email", is("test@example.com"))
                     .body("language", is("cy"))
@@ -206,7 +142,7 @@ public class ChargesApiResourceRerouteIT {
                     .contentType(JSON);
 
             String testChargeId = response.extract().path("charge_id");
-            String documentLocation = expectedChargeLocationFor(adyenGatewayAccountId, testChargeId);
+            String documentLocation = expectedChargeLocationFor(gatewayAccountId, testChargeId);
             String chargeTokenId = app.getDatabaseTestHelper().getChargeTokenByExternalChargeId(testChargeId);
 
             response.header("Location", is(documentLocation))
@@ -221,7 +157,7 @@ public class ChargesApiResourceRerouteIT {
             assertThat(CARD_API.toString(), equalTo(charge.get("source")));
 
             ValidatableResponse getChargeResponse = app.givenSetup()
-                    .get(format("/v1/api/accounts/%s/charges/%s", adyenGatewayAccountId, testChargeId))
+                    .get(format("/v1/api/accounts/%s/charges/%s", gatewayAccountId, testChargeId))
                     .then()
                     .statusCode(OK.getStatusCode())
                     .contentType(JSON)
@@ -229,7 +165,7 @@ public class ChargesApiResourceRerouteIT {
                     .body("amount", isNumber(6234L))
                     .body("reference", is("Test reference"))
                     .body("description", is("Test description"))
-                    .body("payment_provider", is("adyen"))
+                    .body("payment_provider", is("stripe"))
                     .body("return_url", is("http://service.local/success-page/"))
                     .body("email", is("test@example.com"))
                     .body("language", is("cy"))
@@ -260,7 +196,10 @@ public class ChargesApiResourceRerouteIT {
                             "application/x-www-form-urlencoded", Map.of("chargeTokenId", newChargeTokenId)));
 
 
-            String expectedGatewayAccountCredentialId = app.getDatabaseTestHelper().getGatewayAccountCredentialsForAccount(Long.parseLong(adyenGatewayAccountId)).getFirst().get("id").toString();
+            String expectedGatewayAccountCredentialId = app.getDatabaseTestHelper().getGatewayAccountCredentialsForAccount(Long.parseLong(gatewayAccountId)).stream()
+                    .filter(row -> "stripe".equals(row.get("payment_provider")))
+                    .findFirst().get().get("id").toString();
+            
             String actualGatewayAccountCredentialId = app.getDatabaseTestHelper().getChargeByExternalId(testChargeId).get("gateway_account_credential_id").toString();
 
             assertThat(actualGatewayAccountCredentialId, is(expectedGatewayAccountCredentialId));
@@ -287,19 +226,5 @@ public class ChargesApiResourceRerouteIT {
         return "https://localhost:" + app.getLocalPort() + "/v1/api/accounts/{accountId}/charges/{chargeId}"
                 .replace("{accountId}", accountId)
                 .replace("{chargeId}", chargeId);
-    }
-    
-    private String createLiveWorldpayAccount() {
-        return app.givenSetup()
-                .body(toJson(Map.of(
-                        "service_id", "a-service-id",
-                        "type", GatewayAccountType.LIVE,
-                        "payment_provider", PaymentGatewayName.WORLDPAY.getName(),
-                        "service_name", "my-test-service-name"
-                )))
-                .post("/v1/api/accounts")
-                .then()
-                .statusCode(201)
-                .extract().path("gateway_account_id");
     }
 }

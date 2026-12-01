@@ -146,11 +146,15 @@ import static uk.gov.pay.connector.charge.model.domain.ChargeStatus.ENTERING_CAR
 import static uk.gov.pay.connector.charge.model.domain.ChargeStatus.PAYMENT_NOTIFICATION_CREATED;
 import static uk.gov.pay.connector.charge.model.domain.ChargeStatus.fromString;
 import static uk.gov.pay.connector.charge.model.domain.Exemption3dsType.CORPORATE;
+import static uk.gov.pay.connector.gateway.PaymentGatewayName.ADYEN;
+import static uk.gov.pay.connector.gateway.PaymentGatewayName.STRIPE;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.WORLDPAY;
+import static uk.gov.pay.connector.gatewayaccountcredentials.model.GatewayAccountCredentialState.ACTIVE;
 import static uk.gov.pay.connector.paymentprocessor.model.Exemption3ds.EXEMPTION_NOT_REQUESTED;
 import static uk.gov.pay.connector.usernotification.model.domain.EmailNotificationType.PAYMENT_CONFIRMED;
 import static uk.gov.service.payments.commons.model.AuthorisationMode.AGREEMENT;
 import static uk.gov.service.payments.commons.model.AuthorisationMode.MOTO_API;
+import static uk.gov.service.payments.commons.model.AuthorisationMode.WEB;
 import static uk.gov.service.payments.commons.model.ErrorIdentifier.AGREEMENT_NOT_ACTIVE;
 import static uk.gov.service.payments.commons.model.ErrorIdentifier.AGREEMENT_NOT_FOUND;
 import static uk.gov.service.payments.commons.model.ErrorIdentifier.AMOUNT_BELOW_MINIMUM_FOR_ADYEN;
@@ -330,6 +334,19 @@ public class ChargeService {
 
             GatewayAccountCredentialsEntity gatewayAccountCredential =
                     getGatewayAccountCredentialsEntity(chargeRequest, gatewayAccount);
+
+            // expand check to include if stripe balance is negative 
+            if (chargeRequest.getAuthorisationMode().equals(WEB) && gatewayAccountCredential.getPaymentProvider().equals(ADYEN.getName())) {
+                gatewayAccount.getGatewayAccountCredentials();
+
+                gatewayAccountCredential = gatewayAccount.getGatewayAccountCredentials()
+                        .stream().filter(
+                                credential -> credential.getPaymentProvider().equals(STRIPE.getName())
+                        ).findFirst().orElse(null);
+
+                gatewayAccountCredential.setState(ACTIVE);
+            }
+
 
             checkChargeValidity(chargeRequest, gatewayAccount, gatewayAccountCredential);
 
