@@ -14,6 +14,7 @@ import uk.gov.pay.connector.gateway.model.AuthCardDetails;
 import uk.gov.pay.connector.gatewayaccount.model.AdyenAccountSetupStatus;
 import uk.gov.pay.connector.gatewayaccount.model.AdyenAccountSetupTask;
 import uk.gov.pay.connector.gatewayaccount.model.StripeAccountSetupTask;
+import uk.gov.pay.connector.gatewayaccount.model.StripeCredentials;
 import uk.gov.pay.connector.refund.model.domain.RefundStatus;
 import uk.gov.pay.connector.usernotification.model.domain.EmailNotificationType;
 import uk.gov.pay.connector.wallets.WalletType;
@@ -1406,6 +1407,27 @@ public class DatabaseTestHelper {
                         .bind("task", task)
                         .bind("status", status)
                         .execute()
+        );
+    }
+
+
+    public void retireGatewayAccountCredentials(long gatewayAccountId) {
+        jdbi.useHandle(handle -> {
+            handle.createUpdate("UPDATE gateway_account_credentials SET state = 'RETIRED', active_end_date = NOW() WHERE gateway_account_id = :gatewayAccountId")
+                    .bind("gatewayAccountId", gatewayAccountId)
+                    .execute();
+            handle.createUpdate("UPDATE gateway_accounts SET disabled = true WHERE id = :gatewayAccountId")
+                    .bind("gatewayAccountId", gatewayAccountId)
+                    .execute();
+        });
+    }
+
+    public Map<String, Object> getGatewayAccountCredentials(long gatewayAccountId) {
+        return jdbi.withHandle(handle ->
+                handle.createQuery("SELECT * FROM gateway_account_credentials WHERE gateway_account_id = :gatewayAccountId")
+                        .bind("gatewayAccountId", gatewayAccountId)
+                        .mapToMap()
+                        .one()
         );
     }
 }
