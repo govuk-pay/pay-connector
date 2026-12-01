@@ -52,7 +52,7 @@ public class WorldpayCaptureHandler implements CaptureHandler {
         return aWorldpayCaptureOrderRequestBuilder()
                 .withDate(LocalDate.now(ZoneOffset.UTC))
                 .withMerchantCode(AuthUtil.getWorldpayMerchantCode(request.getGatewayCredentials(), request.getAuthorisationMode(), request.isForRecurringPayment()))
-                .withAmount(request.getAmountAsString())
+                .withAmount(request.getTotalAmountAsString())
                 .withTransactionId(request.getGatewayTransactionId())
                 .build();
     }

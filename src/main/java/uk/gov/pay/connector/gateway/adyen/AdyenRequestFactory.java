@@ -157,7 +157,7 @@ public class AdyenRequestFactory {
 
     public CaptureRequestPayload createCapturePayload(CaptureGatewayRequest request) {
         return new CaptureRequestPayload(
-                new Amount("GBP", request.getAmount()),
+                new Amount("GBP", request.getTotalAmount()),
                 adyenMerchantAccountHelper.getMerchantAccount(request.getGatewayAccount())
         );
     }
