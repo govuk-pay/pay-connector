@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 
 import static uk.gov.pay.connector.charge.model.domain.FeeType.ADYEN_SELLER_SPLIT;
 import static uk.gov.pay.connector.charge.util.AdyenFeeCalculator.hasAllExpectedFeeRecordsForAdyen;
+import static uk.gov.pay.connector.charge.util.CorporateCardSurchargeCalculator.getTotalAmountFor;
 import static uk.gov.pay.connector.common.model.api.ExternalChargeState.EXTERNAL_SUCCESS;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.ADYEN;
 
@@ -53,7 +54,7 @@ public class ChargeFeeCalculator {
     public static boolean hasRequiredFeesForAdyen(ChargeEntity charge) {
         if (ADYEN.getName().equals(charge.getPaymentProvider()) && charge.getChargeStatus().toExternal() == EXTERNAL_SUCCESS) {
             List<Fee> mappedFees = charge.getFees().stream().map(Fee::from).toList();
-            return hasAllExpectedFeeRecordsForAdyen(mappedFees, charge.getAmount());
+            return hasAllExpectedFeeRecordsForAdyen(mappedFees, getTotalAmountFor(charge));
         }
         return true;
     }

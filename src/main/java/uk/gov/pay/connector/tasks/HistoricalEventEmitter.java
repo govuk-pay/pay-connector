@@ -68,6 +68,7 @@ import static uk.gov.pay.connector.charge.model.domain.ChargeStatus.PAYMENT_NOTI
 import static uk.gov.pay.connector.charge.model.domain.ChargeStatus.SYSTEM_CANCEL_READY;
 import static uk.gov.pay.connector.charge.model.domain.ChargeStatus.USER_CANCEL_READY;
 import static uk.gov.pay.connector.charge.util.AdyenFeeCalculator.hasAllExpectedFeeRecordsForAdyen;
+import static uk.gov.pay.connector.charge.util.CorporateCardSurchargeCalculator.getTotalAmountFor;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.ADYEN;
 
 public class HistoricalEventEmitter {
@@ -224,7 +225,7 @@ public class HistoricalEventEmitter {
         switch (charge.getPaymentGatewayName()) {
             case ADYEN:
                 List<Fee> mappedFees = charge.getFees().stream().map(Fee::from).toList();
-                if (hasAllExpectedFeeRecordsForAdyen(mappedFees, charge.getAmount())) {
+                if (hasAllExpectedFeeRecordsForAdyen(mappedFees, getTotalAmountFor(charge))) {
                     emitFeeIncurredEvent(charge, forceEmission);
                 }
             case STRIPE:
@@ -314,7 +315,7 @@ public class HistoricalEventEmitter {
         }
 
         List<Fee> fees = history.getFees().stream().map(Fee::from).toList();
-        if (!hasAllExpectedFeeRecordsForAdyen(fees, charge.getAmount())) {
+        if (!hasAllExpectedFeeRecordsForAdyen(fees, getTotalAmountFor(charge))) {
             return;
         }
 

@@ -298,6 +298,45 @@ class AdyenTransferNotificationHandlerForFeesTest {
                     Fee.of(TRANSACTION, 2L, FIXED)
             ));
         }
+
+        @Test
+        void shouldEmitFeeIncurredEventWhenFeeSumIsCorrectAndCorporateSurchargeIsApplied() throws QueueException {
+            AdyenTransferNotification adyenTransferNotification = buildNotification(CHARGE_EXTERNAL_ID, null,
+                    "capture", "captured", "Commission", "Fixed", 50L, "test");
+
+            when(instantSource.instant()).thenReturn(NOW);
+            chargeEntity.addFee(createFeeEntity(chargeEntity, GATEWAY, null, 1L));
+            chargeEntity.addFee(createFeeEntity(chargeEntity, FRAUD_PROTECTION, null, 1L));
+            chargeEntity.addFee(createFeeEntity(chargeEntity, TRANSACTION, FIXED, 2L));
+            chargeEntity.addFee(createFeeEntity(chargeEntity, ADYEN_SELLER_SPLIT, null, 998L));
+            chargeEntity.setCorporateSurcharge(2L);
+
+            when(mockAdyenGatewayConfig.getPaymentOrRefundGatewayFeeInPence()).thenReturn(10);
+            when(mockAdyenGatewayConfig.getFraudAvoidanceFeeInPence()).thenReturn(20);
+            when(mockFeeDao.insertChargeFeeIfAbsent(any(FeeEntity.class), eq(chargeEntity.getId()))).thenReturn(true);
+            when(mockChargeService.findChargeByExternalId(CHARGE_EXTERNAL_ID)).thenReturn(chargeEntity);
+
+            handler.process(adyenTransferNotification);
+
+            verify(mockEventService).emitEvent(argumentCaptorForEvent.capture(), eq(false));
+
+            FeeIncurredEvent event = (FeeIncurredEvent) argumentCaptorForEvent.getAllValues().getFirst();
+
+            assertThat(event.getEventType(), is("FEE_INCURRED_EVENT"));
+            assertThat(event.getResourceExternalId(), is(CHARGE_EXTERNAL_ID));
+
+            FeeIncurredEventDetails eventDetails = (FeeIncurredEventDetails) event.getEventDetails();
+            assertThat(eventDetails.getFee(), is(4L));
+            assertThat(eventDetails.getNetAmount(), is(998L));
+            assertThat(eventDetails.getFeeBreakdown(), hasSize(3));
+
+            assertThat(eventDetails.getFeeBreakdown(), containsInAnyOrder(
+                    Fee.of(GATEWAY, 1L, null),
+                    Fee.of(FRAUD_PROTECTION, 1L, null),
+                    Fee.of(TRANSACTION, 2L, FIXED)
+            ));
+        }
+        
         @Test
         void shouldNotEmitFeeIncurredEventIfFeesIsNotInserted() {
             AdyenTransferNotification adyenTransferNotification = buildNotification(CHARGE_EXTERNAL_ID, null,

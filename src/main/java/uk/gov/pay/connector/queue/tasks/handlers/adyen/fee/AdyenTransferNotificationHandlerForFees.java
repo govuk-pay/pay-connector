@@ -32,6 +32,7 @@ import java.util.Optional;
 import static uk.gov.pay.connector.charge.model.domain.FeeType.GATEWAY;
 import static uk.gov.pay.connector.charge.util.AdyenFeeCalculator.generateFeeList;
 import static uk.gov.pay.connector.charge.util.AdyenFeeCalculator.hasAllExpectedFeeRecordsForAdyen;
+import static uk.gov.pay.connector.charge.util.CorporateCardSurchargeCalculator.getTotalAmountFor;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.ADYEN;
 import static uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenEnvironment.LIVE;
 import static uk.gov.pay.connector.queue.tasks.handlers.adyen.fee.AdyenFeeTransferClassifier.classify;
@@ -216,7 +217,7 @@ public class AdyenTransferNotificationHandlerForFees {
                     .map(feeEntity -> new Fee(feeEntity.getFeeType(), feeEntity.getAmountCollected(), feeEntity.getFeeSubType()))
                     .toList();
 
-            if (hasAllExpectedFeeRecordsForAdyen(feeList, chargeEntity.getAmount())) {
+            if (hasAllExpectedFeeRecordsForAdyen(feeList, getTotalAmountFor(chargeEntity))) {
                 emitFeeEventForPayment(chargeEntity);
             } else {
                 LOGGER.atInfo().setMessage("Waiting for all expected fees for Adyen transfer before emitting to Ledger").log();
