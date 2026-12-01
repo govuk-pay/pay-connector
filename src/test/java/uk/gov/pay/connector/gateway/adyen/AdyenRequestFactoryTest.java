@@ -16,12 +16,14 @@ import uk.gov.pay.connector.charge.model.domain.Charge;
 import uk.gov.pay.connector.charge.model.domain.ChargeEntity;
 import uk.gov.pay.connector.common.model.domain.Address;
 import uk.gov.pay.connector.gateway.adyen.request.json.BillingAddress;
+import uk.gov.pay.connector.gateway.adyen.request.json.CaptureRequestPayload;
 import uk.gov.pay.connector.gateway.adyen.request.json.RefundRequestPayload;
 import uk.gov.pay.connector.gateway.model.Auth3dsResult;
 import uk.gov.pay.connector.gateway.model.PayerEmailToGatewayHelper;
 import uk.gov.pay.connector.gateway.model.PayerIpAddressToGatewayHelper;
 import uk.gov.pay.connector.gateway.model.request.Auth3dsResponseGatewayRequest;
 import uk.gov.pay.connector.gateway.model.request.CancelGatewayRequest;
+import uk.gov.pay.connector.gateway.model.request.CaptureGatewayRequest;
 import uk.gov.pay.connector.gateway.model.request.RecurringPaymentAuthorisationGatewayRequest;
 import uk.gov.pay.connector.gateway.model.request.RefundGatewayRequest;
 import uk.gov.pay.connector.gatewayaccount.model.AdyenCredentials;
@@ -521,6 +523,46 @@ class AdyenRequestFactoryTest {
                 () -> adyenRequestFactory.createRecurringPaymentRequest(authoriseRequest));
 
         assertThat(exception.getMessage(), is("Adyen recurring auth token is missing storedPaymentMethodId"));
+    }
+
+    @Test
+    void should_create_capture_payload_with_no_corporate_card_surcharge() {
+        givenMerchantAccountIds("a-live-merchant-account-id");
+
+        var chargeEntity = aValidChargeEntity()
+                .withAmount(20_00L)
+                .withCorporateSurcharge(null)
+                .withGatewayAccountEntity(
+                        aGatewayAccountEntity()
+                                .withType(GatewayAccountType.LIVE)
+                                .build())
+                .build();
+
+        CaptureRequestPayload request = adyenRequestFactory.createCapturePayload(CaptureGatewayRequest.valueOf(chargeEntity));
+
+        assertThat(request.merchantAccountId(), is("a-live-merchant-account-id"));
+        assertThat(request.amount().currency(), is("GBP"));
+        assertThat(request.amount().value(), is(20_00L));
+    }
+
+    @Test
+    void should_create_capture_payload_with_corporate_card_surcharge() {
+        givenMerchantAccountIds("a-live-merchant-account-id");
+
+        var chargeEntity = aValidChargeEntity()
+                .withAmount(20_00L)
+                .withCorporateSurcharge(2_50L)
+                .withGatewayAccountEntity(
+                        aGatewayAccountEntity()
+                                .withType(GatewayAccountType.LIVE)
+                                .build())
+                .build();
+
+        CaptureRequestPayload request = adyenRequestFactory.createCapturePayload(CaptureGatewayRequest.valueOf(chargeEntity));
+
+        assertThat(request.merchantAccountId(), is("a-live-merchant-account-id"));
+        assertThat(request.amount().currency(), is("GBP"));
+        assertThat(request.amount().value(), is(22_50L));
     }
 
     private static CancelGatewayRequest makeCancelGatewayRequestWithExternalChargeId(String externalChargeId) {

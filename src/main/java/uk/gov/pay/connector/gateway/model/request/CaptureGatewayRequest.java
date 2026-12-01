@@ -20,10 +20,14 @@ public class CaptureGatewayRequest implements GatewayRequest {
         this.charge = charge;
     }
 
-    public String getAmountAsString() {
-        return String.valueOf(CorporateCardSurchargeCalculator.getTotalAmountFor(charge));
+    public Long getTotalAmount() {
+        return CorporateCardSurchargeCalculator.getTotalAmountFor(charge);
     }
-    
+
+    public String getTotalAmountAsString() {
+        return String.valueOf(getTotalAmount());
+    }
+
     public Long getAmount() {
         return charge.getAmount();
     }
@@ -46,10 +50,6 @@ public class CaptureGatewayRequest implements GatewayRequest {
     
     public boolean isCaptureRetry() {
         return charge.getEvents().stream().anyMatch(event -> event.getStatus() == ChargeStatus.CAPTURE_APPROVED_RETRY);
-    }
-    
-    public Long getTotalAmount() {
-        return CorporateCardSurchargeCalculator.getTotalAmountFor(charge);
     }
 
     @Override
