@@ -210,6 +210,9 @@ class AdyenConfigUtilTest {
                 case BALANCE_PLATFORM_REPORT -> {
                     return mockHmacKeys.balancePlatformReport();
                 }
+                case BALANCE_ACCOUNT_BALANCE_UPDATED -> {
+                    return mockHmacKeys.balancePlatformBalanceAccount();
+                }
                 case CONFIGURATION -> {
                     return mockHmacKeys.configuration();
                 }

@@ -94,11 +94,17 @@ public class ConnectorConfigurationIT {
         assertThat(balancePlatformTestKeys.getSecondary().isPresent(), is(true));
         assertThat(balancePlatformTestKeys.getSecondary().get(), is("adyen-test-balance-platform-report-hmac-secondary"));
 
-        var balancePlatformLiveKeys = adyenGatewayConfig.getHmacKeys().balancePlatformReport().live();
-        assertThat(balancePlatformLiveKeys.getPrimary().isPresent(), is(true));
-        assertThat(balancePlatformLiveKeys.getPrimary().get(), is("adyen-live-balance-platform-report-hmac-primary"));
-        assertThat(balancePlatformLiveKeys.getSecondary().isPresent(), is(true));
-        assertThat(balancePlatformLiveKeys.getSecondary().get(), is("adyen-live-balance-platform-report-hmac-secondary"));
+        var balancePlatformReportLiveKeys = adyenGatewayConfig.getHmacKeys().balancePlatformReport().live();
+        assertThat(balancePlatformReportLiveKeys.getPrimary().isPresent(), is(true));
+        assertThat(balancePlatformReportLiveKeys.getPrimary().get(), is("adyen-live-balance-platform-report-hmac-primary"));
+        assertThat(balancePlatformReportLiveKeys.getSecondary().isPresent(), is(true));
+        assertThat(balancePlatformReportLiveKeys.getSecondary().get(), is("adyen-live-balance-platform-report-hmac-secondary"));
+
+        var balancePlatformBalanceAccountLiveKeys = adyenGatewayConfig.getHmacKeys().balancePlatformBalanceAccount().live();
+        assertThat(balancePlatformBalanceAccountLiveKeys.getPrimary().isPresent(), is(true));
+        assertThat(balancePlatformBalanceAccountLiveKeys.getPrimary().get(), is("adyen-live-balance-platform-balance-account-hmac-primary"));
+        assertThat(balancePlatformBalanceAccountLiveKeys.getSecondary().isPresent(), is(true));
+        assertThat(balancePlatformBalanceAccountLiveKeys.getSecondary().get(), is("adyen-live-balance-platform-balance-account-hmac-secondary"));
         
         var configurationTestKeys = adyenGatewayConfig.getHmacKeys().configuration().test();
         assertThat(configurationTestKeys.getPrimary().isPresent(), is(true));
