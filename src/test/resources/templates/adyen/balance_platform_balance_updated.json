@@ -1,0 +1,20 @@
+{
+  "data": {
+    "settingIds": [
+      "BWHS00000000000000000000000001",
+      "BWHS00000000000000000000000002"
+    ],
+    "creationDate": "2025-01-19T13:37:38+02:00",
+    "balancePlatform": "Pay_UK",
+    "balanceAccountId": "BA0001",
+    "currency": "GBP",
+    "balances": {
+      "available": 499900,
+      "pending": 350000,
+      "reserved": 120000,
+      "balance": 470000
+    }
+  },
+  "environment": "test",
+  "type": "balancePlatform.balanceAccount.balance.updated"
+}

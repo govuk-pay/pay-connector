@@ -9,12 +9,14 @@ import uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookNotification
 import uk.gov.pay.connector.gateway.exception.AdyenNotificationException;
 import uk.gov.pay.connector.queue.tasks.TaskQueueService;
 import uk.gov.pay.connector.queue.tasks.TaskType;
+import uk.gov.pay.connector.queue.tasks.handlers.adyen.AdyenBalanceAccountUpdateNotificationHandler;
 import uk.gov.pay.connector.queue.tasks.handlers.adyen.AdyenBalanceReportNotificationHandler;
 import uk.gov.pay.connector.queue.tasks.model.Task;
 
 import java.util.List;
 
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.ADYEN;
+import static uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookType.BALANCE_ACCOUNT_BALANCE_UPDATED;
 import static uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookType.BALANCE_PLATFORM_REPORT;
 import static uk.gov.pay.connector.queue.tasks.TaskType.HANDLE_ADYEN_CONFIGURATION_WEBHOOK_NOTIFICATION;
 import static uk.gov.pay.connector.queue.tasks.TaskType.HANDLE_ADYEN_PAYMENTS_WEBHOOK_NOTIFICATION;
@@ -29,6 +31,7 @@ public class AdyenNotificationService {
     private final AdyenNotificationValidator adyenNotificationValidator;
     private final AdyenWebhookNotificationParser adyenWebhookNotificationParser;
     private final AdyenBalanceReportNotificationHandler adyenBalanceReportNotificationHandler;
+    private final AdyenBalanceAccountUpdateNotificationHandler adyenBalanceAccountUpdateNotificationHandler;
 
     private static final String LOGGING_KEY_ADYEN_EVENT = "adyen_event";
     private static final String LOGGING_KEY_ADYEN_EVENT_CODE_OR_TYPE = "adyen_event_code_or_type";
@@ -37,22 +40,24 @@ public class AdyenNotificationService {
     @Inject
     public AdyenNotificationService(TaskQueueService taskQueueService, AdyenNotificationValidator adyenNotificationValidator,
                                     AdyenWebhookNotificationParser adyenWebhookNotificationParser,
-                                    AdyenBalanceReportNotificationHandler adyenBalanceReportNotificationHandler) {
+                                    AdyenBalanceReportNotificationHandler adyenBalanceReportNotificationHandler,
+                                    AdyenBalanceAccountUpdateNotificationHandler adyenBalanceAccountUpdateNotificationHandler) {
         this.taskQueueService = taskQueueService;
         this.adyenNotificationValidator = adyenNotificationValidator;
         this.adyenWebhookNotificationParser = adyenWebhookNotificationParser;
         this.adyenBalanceReportNotificationHandler = adyenBalanceReportNotificationHandler;
+        this.adyenBalanceAccountUpdateNotificationHandler = adyenBalanceAccountUpdateNotificationHandler;
     }
 
     public boolean handleNotificationFor(String payload, String forwardedIpAddresses, String hmacSignature) {
         if (!adyenNotificationValidator.isValidIpAddress(forwardedIpAddresses)) {
             return false;
         }
-        
+
         LOGGER.atInfo()
                 .setMessage("Parsing Adyen notification")
                 .log();
-        
+
         try {
             MDC.put(PROVIDER, ADYEN.getName());
 
@@ -77,6 +82,8 @@ public class AdyenNotificationService {
 
             if (BALANCE_PLATFORM_REPORT.equals(adyenWebhookNotification.event().getWebhookType())) {
                 adyenBalanceReportNotificationHandler.process(payload);
+            } else if (BALANCE_ACCOUNT_BALANCE_UPDATED.equals(adyenWebhookNotification.event().getWebhookType())) {
+                adyenBalanceAccountUpdateNotificationHandler.process(payload);
             } else {
                 addNotificationToTaskQueue(adyenWebhookNotification, payload);
             }
@@ -134,9 +141,9 @@ public class AdyenNotificationService {
             case TOKENS -> HANDLE_ADYEN_TOKEN_WEBHOOK_NOTIFICATION;
             case TRANSFER -> HANDLE_ADYEN_TRANSFER_WEBHOOK_NOTIFICATION;
             case CONFIGURATION -> HANDLE_ADYEN_CONFIGURATION_WEBHOOK_NOTIFICATION;
-            case BALANCE_PLATFORM_REPORT -> {
+            case BALANCE_PLATFORM_REPORT, BALANCE_ACCOUNT_BALANCE_UPDATED -> {
                 LOGGER.atError()
-                        .setMessage("Balance platform reports are not expected to be processed by the task queue")
+                        .setMessage("Webhook type not expected to be processed by the task queue")
                         .log();
                 yield null;
             }
