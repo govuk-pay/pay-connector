@@ -1,5 +1,6 @@
 package uk.gov.pay.connector.gateway.adyen.webhook;
 
+import com.adyen.model.balancewebhooks.BalanceAccountBalanceNotificationRequest;
 import com.adyen.model.configurationwebhooks.AccountHolderNotificationRequest;
 import com.adyen.model.notification.NotificationRequest;
 import com.adyen.model.notification.NotificationRequestItem;
@@ -54,6 +55,17 @@ public class AdyenWebhookDeserialiser {
     public ReportNotificationRequest deserialiseBalanceReportPayload(String payload) {
         try {
             return ReportNotificationRequest.fromJson(payload);
+        } catch (JsonProcessingException e) {
+            LOGGER.atError()
+                    .setMessage("Error deserialising balance report notification")
+                    .log();
+            throw new WebApplicationException("Error deserialising balance report notification", e);
+        }
+    }
+
+    public BalanceAccountBalanceNotificationRequest deserialiseBalanceAccountUpdatePayload(String payload) {
+        try {
+            return BalanceAccountBalanceNotificationRequest.fromJson(payload);
         } catch (JsonProcessingException e) {
             LOGGER.atError()
                     .setMessage("Error deserialising balance report notification")
