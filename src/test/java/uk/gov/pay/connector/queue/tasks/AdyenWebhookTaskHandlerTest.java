@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.util.Optional;
 
 import static com.adyen.model.notification.NotificationRequestItem.EVENT_CODE_CAPTURE;
+import static com.adyen.model.notification.NotificationRequestItem.EVENT_CODE_CAPTURE_FAILED;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.Is.is;
 import static org.mockito.ArgumentMatchers.any;
@@ -116,6 +117,21 @@ class AdyenWebhookTaskHandlerTest {
         verify(mockChargeService).findByProviderAndTransactionIdFromDbOrLedger(ADYEN.getName(),
                 gatewayTransactionId);
         verify(mockAdyenCaptureNotificationHandler).process(mockNotificationItem, mockCharge);
+    }
+
+    @Test
+    void shouldProcessCaptureFailedNotificationForConnectorCharge() {
+        when(mockAdyenWebhookDeserialiser.deserialiseAndGetNotificationItem(payload)).thenReturn(mockNotificationItem);
+        
+        when(mockNotificationItem.getEventCode()).thenReturn(EVENT_CODE_CAPTURE_FAILED);
+        when(mockNotificationItem.getOriginalReference()).thenReturn(gatewayTransactionId);
+        when(mockChargeService.findByProviderAndTransactionIdFromDbOrLedger(ADYEN.getName(),
+                gatewayTransactionId)).thenReturn(Optional.of(mockCharge));
+
+        adyenWebhookTaskHandler.processAdyenWebhookNotification(payload);
+
+        verify(mockAdyenCaptureNotificationHandler).processCaptureFailed(mockNotificationItem, mockCharge);
+        verify(mockAdyenCaptureNotificationHandler, never()).process(any(), any());
     }
 
     @Test

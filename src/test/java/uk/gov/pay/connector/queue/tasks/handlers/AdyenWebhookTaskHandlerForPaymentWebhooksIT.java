@@ -2,11 +2,14 @@ package uk.gov.pay.connector.queue.tasks.handlers;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import io.github.netmikey.logunit.api.LogCapturer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.slf4j.event.KeyValuePair;
+import org.slf4j.event.Level;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.Message;
 import software.amazon.awssdk.services.sqs.model.ReceiveMessageRequest;
@@ -14,6 +17,7 @@ import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
 import uk.gov.pay.connector.charge.model.domain.ChargeStatus;
 import uk.gov.pay.connector.extension.AppWithPostgresAndSqsExtension;
 import uk.gov.pay.connector.it.dao.DatabaseFixtures;
+import uk.gov.pay.connector.queue.tasks.handlers.adyen.AdyenCaptureNotificationHandler;
 import uk.gov.pay.connector.queue.tasks.handlers.adyen.AdyenWebhookTaskHandler;
 
 import java.util.List;
@@ -21,6 +25,9 @@ import java.util.Optional;
 
 import static io.dropwizard.testing.ConfigOverride.config;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasItems;
+import static org.hamcrest.Matchers.hasProperty;
 import static org.hamcrest.Matchers.is;
 import static uk.gov.pay.connector.charge.model.domain.ChargeStatus.CAPTURED;
 import static uk.gov.pay.connector.charge.model.domain.ChargeStatus.EXPIRE_CANCEL_SUBMITTED;
@@ -30,6 +37,7 @@ import static uk.gov.pay.connector.refund.model.domain.RefundStatus.REFUND_ERROR
 import static uk.gov.pay.connector.refund.model.domain.RefundStatus.REFUND_SUBMITTED;
 import static uk.gov.pay.connector.util.TestTemplateResourceLoader.ADYEN_CANCELLATION_FAILED_NOTIFICATION;
 import static uk.gov.pay.connector.util.TestTemplateResourceLoader.ADYEN_CANCELLATION_SUCCESS_NOTIFICATION;
+import static uk.gov.pay.connector.util.TestTemplateResourceLoader.ADYEN_CAPTURE_FAILED_NOTIFICATION;
 import static uk.gov.pay.connector.util.TestTemplateResourceLoader.ADYEN_CAPTURE_SUCCESS_NOTIFICATION;
 import static uk.gov.pay.connector.util.TestTemplateResourceLoader.ADYEN_REFUND_FAILURE_NOTIFICATION;
 import static uk.gov.pay.connector.util.TestTemplateResourceLoader.ADYEN_REFUND_SUCCESS_NOTIFICATION;
@@ -42,6 +50,9 @@ class AdyenWebhookTaskHandlerForPaymentWebhooksIT {
     public static AppWithPostgresAndSqsExtension app = new AppWithPostgresAndSqsExtension(
             config("eventQueue.eventQueueEnabled", "true")
     );
+    
+    @RegisterExtension
+    LogCapturer logs = LogCapturer.create().captureForType(AdyenCaptureNotificationHandler.class);
 
     private AdyenWebhookTaskHandler adyenWebhookTaskHandler;
 
@@ -192,6 +203,30 @@ class AdyenWebhookTaskHandlerForPaymentWebhooksIT {
         assertThat(eventDetails.get("refund_status").getAsString(), is(status));
         assertThat(eventDetails.get("refund_amount_available").getAsString(), is(amountAvailable));
         assertThat(eventDetails.get("refund_amount_refunded").getAsLong(), is(amountRefunded));
+    }
+
+    @Test
+    void should_log_warning_and_leave_charge_in_CAPTURED_state_for_capture_failed_notification() {
+        var testCharge = createTestChargeWithStatus(CAPTURED);
+
+        adyenWebhookTaskHandler.processAdyenWebhookNotification(load(ADYEN_CAPTURE_FAILED_NOTIFICATION));
+
+        var chargeFromDatabase = app.getDatabaseTestHelper().getChargeByExternalId(testCharge.getExternalChargeId());
+
+        assertThat(chargeFromDatabase.get("status"), is(CAPTURED.name()));
+
+        assertThat(logs.getEvents(), hasItems(hasProperty("message", 
+                is("Adyen CAPTURE_FAILED webhook received"))));
+
+        assertThat(logs.getEvents(), everyItem(hasProperty("level", is(Level.WARN))));
+
+        var keyValuePairs = logs.getEvents().stream().flatMap(event -> event.getKeyValuePairs().stream())
+                .toList();
+
+        assertThat(keyValuePairs, hasItems(
+                new KeyValuePair("payment_external_id", CHARGE_EXTERNAL_ID),
+                new KeyValuePair("gateway_transaction_id", "adyen-transaction-id-123"),
+                new KeyValuePair("reason", "Technical issue")));
     }
 
     private static DatabaseFixtures.TestCharge createTestChargeWithStatus(ChargeStatus chargeStatus) {

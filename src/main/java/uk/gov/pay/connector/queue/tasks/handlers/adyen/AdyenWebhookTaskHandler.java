@@ -11,6 +11,7 @@ import uk.gov.pay.connector.gateway.adyen.webhook.AdyenWebhookDeserialiser;
 
 import static com.adyen.model.notification.NotificationRequestItem.EVENT_CODE_CANCELLATION;
 import static com.adyen.model.notification.NotificationRequestItem.EVENT_CODE_CAPTURE;
+import static com.adyen.model.notification.NotificationRequestItem.EVENT_CODE_CAPTURE_FAILED;
 import static com.adyen.model.notification.NotificationRequestItem.EVENT_CODE_REFUND;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.ADYEN;
 
@@ -95,6 +96,7 @@ public class AdyenWebhookTaskHandler {
             case EVENT_CODE_CAPTURE -> adyenCaptureNotificationHandler.process(item, foundCharge);
             case EVENT_CODE_REFUND -> adyenRefundNotificationHandler.process(item, foundCharge);
             case EVENT_CODE_CANCELLATION -> adyenCancellationNotificationHandler.process(item, foundCharge);
+            case EVENT_CODE_CAPTURE_FAILED-> adyenCaptureNotificationHandler.processCaptureFailed(item, foundCharge);
             default -> LOGGER.atWarn()
                     .setMessage("Ignoring unsupported Adyen webhook item")
                     .addKeyValue("event_code", item.getEventCode())
