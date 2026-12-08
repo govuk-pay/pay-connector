@@ -7,6 +7,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -35,6 +36,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -135,5 +137,32 @@ class AdyenCaptureNotificationHandlerTest {
         assertThat(keyValuePairs, hasItems(
                 new KeyValuePair("gateway_transaction_id", "gateway-transaction-id"),
                 new KeyValuePair("event_code", NotificationRequestItem.EVENT_CODE_CAPTURE)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLogWarningForCaptureFailedNotification(boolean live) {
+        when(mockCharge.isLive()).thenReturn(live);
+        when(mockNotificationItem.getOriginalReference()).thenReturn("gateway-transaction-id");
+        when(mockNotificationItem.getReason()).thenReturn("Technical issue");
+        when(mockCharge.getExternalId()).thenReturn("charge_external_id-123");
+
+        adyenCaptureNotificationHandler.processCaptureFailed(mockNotificationItem, mockCharge);
+
+        var keyValuePairs = logs.getEvents().stream()
+                .flatMap(event -> event.getKeyValuePairs().stream()).toList();
+
+        assertThat(logs.getEvents(), everyItem(hasProperty("level", is(Level.WARN))));
+
+        assertThat(logs.getEvents(), hasItems(hasProperty("message", 
+                is("Adyen CAPTURE_FAILED webhook received"))));
+
+        assertThat(keyValuePairs, hasItems(
+                new KeyValuePair("gateway_transaction_id", "gateway-transaction-id"),
+                new KeyValuePair("payment_external_id", "charge_external_id-123"),
+                new KeyValuePair("reason", "Technical issue"),
+                new KeyValuePair("live", live)));
+        
+        verifyNoInteractions(mockChargeNotificationProcessor);
     }
 }

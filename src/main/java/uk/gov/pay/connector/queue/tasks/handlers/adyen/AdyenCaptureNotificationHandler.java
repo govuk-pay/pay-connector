@@ -73,4 +73,15 @@ public class AdyenCaptureNotificationHandler {
         }
         removeLogsFromMDC(loggingKeys);
     }
+
+    public void processCaptureFailed(NotificationRequestItem item, Charge charge) {
+        LOGGER.atWarn()
+                .setMessage("Adyen CAPTURE_FAILED webhook received")
+                .addKeyValue(GATEWAY_TRANSACTION_ID, item.getOriginalReference())
+                .addKeyValue(PAYMENT_EXTERNAL_ID, charge.getExternalId())
+                .addKeyValue(PROVIDER, ADYEN.getName())
+                .addKeyValue("reason", item.getReason())
+                .addKeyValue("live", charge.isLive())
+                .log();
+    }
 }
