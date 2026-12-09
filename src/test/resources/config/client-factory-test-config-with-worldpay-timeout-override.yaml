@@ -103,6 +103,13 @@ adyen:
       live:
         primary: "adyen-live-balance-platform-report-hmac-primary"
         secondary: ""
+    balancePlatformBalanceAccount:
+      test:
+        primary: "adyen-test-balance-platform-balance-account-hmac-primary"
+        secondary: ""
+      live:
+        primary: "adyen-live-balance-platform-balance-account-hmac-primary"
+        secondary: ""
     configuration:
       test:
         primary: adyen-test-configuration-hmac-primary

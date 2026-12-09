@@ -18,6 +18,9 @@ public record HmacKeys(
         WebhookHmacKeyPair balancePlatformReport,
         @Valid
         @NotNull
+        WebhookHmacKeyPair balancePlatformBalanceAccount,
+        @Valid
+        @NotNull
         WebhookHmacKeyPair configuration
 
 ) {

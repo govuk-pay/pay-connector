@@ -3,6 +3,7 @@ package uk.gov.pay.connector.gateway.adyen.webhook.model;
 import java.util.Arrays;
 import java.util.Optional;
 
+import static uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookType.BALANCE_ACCOUNT_BALANCE_UPDATED;
 import static uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookType.BALANCE_PLATFORM_REPORT;
 import static uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookType.CONFIGURATION;
 import static uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookType.PAYMENTS;
@@ -30,7 +31,10 @@ public enum AdyenWebhookEvent {
 
     // balance platform report
     BALANCE_PLATFORM_REPORT_CREATED("balancePlatform.report.created", BALANCE_PLATFORM_REPORT, false),
-    
+
+    // balance account update
+    BALANCE_ACCOUNT_BALANCE_UPDATE("balancePlatform.balanceAccount.balance.updated", BALANCE_ACCOUNT_BALANCE_UPDATED, false),
+
     // configuration
     ACCOUNT_HOLDER_CREATED("balancePlatform.accountHolder.created", CONFIGURATION, true),
     ACCOUNT_HOLDER_UPDATED("balancePlatform.accountHolder.updated", CONFIGURATION, false),
