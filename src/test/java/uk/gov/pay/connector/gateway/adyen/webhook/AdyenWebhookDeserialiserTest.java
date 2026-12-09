@@ -5,6 +5,8 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.LoggingEvent;
 import ch.qos.logback.core.Appender;
+import com.adyen.model.balancewebhooks.BalanceAccountBalanceNotificationRequest;
+import com.adyen.model.balancewebhooks.BalanceNotificationData;
 import com.adyen.model.configurationwebhooks.AccountHolderNotificationRequest;
 import com.adyen.model.reportwebhooks.ReportNotificationData;
 import com.adyen.model.reportwebhooks.ReportNotificationRequest;
@@ -35,6 +37,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
 import static uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookEvent.AUTHORISATION;
 import static uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookEvent.RECURRING_TOKEN_CREATED;
+import static uk.gov.pay.connector.util.TestTemplateResourceLoader.ADYEN_BALANCE_ACCOUNT_BALANCE_UPDATED_NOTIFICATION;
 import static uk.gov.pay.connector.util.TestTemplateResourceLoader.ADYEN_BALANCE_PLATFORM_REPORT_NOTIFICATION;
 import static uk.gov.pay.connector.util.TestTemplateResourceLoader.ADYEN_CONFIGURATION_NOTIFICATION;
 import static uk.gov.pay.connector.util.TestTemplateResourceLoader.ADYEN_NOTIFICATION;
@@ -164,6 +167,32 @@ class AdyenWebhookDeserialiserTest {
             String payload = "invalid-json";
             assertThrows(WebApplicationException.class,
                     () -> adyenWebhookDeserialiser.deserialiseBalanceReportPayload(payload)
+            );
+        }
+    }
+
+    @Nested
+    class DeserialiseBalanceAccountUpdatePayload {
+        @Test
+        void shouldDeserialiseBalanceAccountUpdatePayload() {
+            String payload = TestTemplateResourceLoader.load(ADYEN_BALANCE_ACCOUNT_BALANCE_UPDATED_NOTIFICATION);
+
+            BalanceAccountBalanceNotificationRequest balanceAccountBalanceNotificationRequest = adyenWebhookDeserialiser.deserialiseBalanceAccountUpdatePayload(payload);
+
+            assertThat(balanceAccountBalanceNotificationRequest.getEnvironment(), is("test"));
+            assertThat(balanceAccountBalanceNotificationRequest.getTimestamp().toString(), is("2026-09-24T23:40:48.616Z"));
+            assertThat(balanceAccountBalanceNotificationRequest.getType().getValue(), is("balancePlatform.balanceAccount.balance.updated"));
+
+            BalanceNotificationData data = balanceAccountBalanceNotificationRequest.getData();
+            assertThat(data.getBalancePlatform(), is("Pay_UK"));
+            assertThat(data.getBalances().getAvailable(), is(499900L));
+        }
+
+        @Test
+        void shouldThrowWebApplicationExceptionWhenDeserialisationFails() {
+            String payload = "invalid-json";
+            assertThrows(WebApplicationException.class,
+                    () -> adyenWebhookDeserialiser.deserialiseBalanceAccountUpdatePayload(payload)
             );
         }
     }
