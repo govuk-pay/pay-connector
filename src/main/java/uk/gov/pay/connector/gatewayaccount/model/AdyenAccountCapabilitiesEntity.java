@@ -30,25 +30,25 @@ public class AdyenAccountCapabilitiesEntity {
     private GatewayAccountCredentialsEntity gatewayAccountCredential;
 
     @Column(name = "receive_from_platform_payments")
-    private Boolean receiveFromPlatformAccount;
+    private boolean receiveFromPlatformAccount;
 
     @Column(name = "receive_from_balance_account")
-    private Boolean receiveFromBalanceAccount;
+    private boolean receiveFromBalanceAccount;
 
     @Column(name = "send_to_balance_account")
-    private Boolean sendToBalanceAccount;
+    private boolean sendToBalanceAccount;
 
     @Column(name = "send_to_transfer_instrument")
-    private Boolean sendToTransferInstrument;
+    private boolean sendToTransferInstrument;
 
     @Column(name = "receive_payments")
-    private Boolean receivePayments;
+    private boolean receivePayments;
 
     public AdyenAccountCapabilitiesEntity(Long id, GatewayAccountEntity gatewayAccount, 
                                           GatewayAccountCredentialsEntity gatewayAccountCredential,
-                                          Boolean receiveFromPlatformAccount,
-                                          Boolean receiveFromBalanceAccount, Boolean sendToBalanceAccount,
-                                          Boolean sendToTransferInstrument, Boolean receivePayments) {
+                                          boolean receiveFromPlatformAccount,
+                                          boolean receiveFromBalanceAccount, boolean sendToBalanceAccount,
+                                          boolean sendToTransferInstrument, boolean receivePayments) {
         this.id = id;
         this.gatewayAccount = gatewayAccount;
         this.gatewayAccountCredential = gatewayAccountCredential;
@@ -67,23 +67,23 @@ public class AdyenAccountCapabilitiesEntity {
         return id;
     }
 
-    public Boolean isReceivePayments() {
+    public boolean isReceivePayments() {
         return receivePayments;
     }
 
-    public Boolean isSendToTransferInstrument() {
+    public boolean isSendToTransferInstrument() {
         return sendToTransferInstrument;
     }
 
-    public Boolean isSendToBalanceAccount() {
+    public boolean isSendToBalanceAccount() {
         return sendToBalanceAccount;
     }
 
-    public Boolean isReceiveFromBalanceAccount() {
+    public boolean isReceiveFromBalanceAccount() {
         return receiveFromBalanceAccount;
     }
 
-    public Boolean isReceiveFromPlatformAccount() {
+    public boolean isReceiveFromPlatformAccount() {
         return receiveFromPlatformAccount;
     }
 
@@ -99,23 +99,23 @@ public class AdyenAccountCapabilitiesEntity {
         this.id = id;
     }
 
-    public void setReceivePayments(Boolean receivePayments) {
+    public void setReceivePayments(boolean receivePayments) {
         this.receivePayments = receivePayments;
     }
 
-    public void setSendToTransferInstrument(Boolean sendToTransferInstrument) {
+    public void setSendToTransferInstrument(boolean sendToTransferInstrument) {
         this.sendToTransferInstrument = sendToTransferInstrument;
     }
 
-    public void setSendToBalanceAccount(Boolean sendToBalanceAccount) {
+    public void setSendToBalanceAccount(boolean sendToBalanceAccount) {
         this.sendToBalanceAccount = sendToBalanceAccount;
     }
 
-    public void setReceiveFromBalanceAccount(Boolean receiveFromBalanceAccount) {
+    public void setReceiveFromBalanceAccount(boolean receiveFromBalanceAccount) {
         this.receiveFromBalanceAccount = receiveFromBalanceAccount;
     }
 
-    public void setReceiveFromPlatformAccount(Boolean receiveFromPlatformAccount) {
+    public void setReceiveFromPlatformAccount(boolean receiveFromPlatformAccount) {
         this.receiveFromPlatformAccount = receiveFromPlatformAccount;
     }
 

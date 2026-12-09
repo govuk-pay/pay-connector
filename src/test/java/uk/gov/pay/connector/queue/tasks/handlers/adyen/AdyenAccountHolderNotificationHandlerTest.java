@@ -27,23 +27,29 @@ import uk.gov.pay.connector.gatewayaccount.model.GatewayAccountEntity;
 import uk.gov.pay.connector.gatewayaccountcredentials.dao.GatewayAccountCredentialsDao;
 import uk.gov.pay.connector.gatewayaccountcredentials.model.GatewayAccountCredentialsEntity;
 
+import java.time.Instant;
+import java.time.InstantSource;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static com.adyen.model.configurationwebhooks.AccountHolderCapability.VerificationStatusEnum.INVALID;
 import static com.adyen.model.configurationwebhooks.AccountHolderCapability.VerificationStatusEnum.VALID;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.ADYEN;
 import static uk.gov.pay.connector.gatewayaccount.model.GatewayAccountType.TEST;
 import static uk.gov.pay.connector.gatewayaccountcredentials.model.GatewayAccountCredentialState.ACTIVE;
+import static uk.gov.pay.connector.gatewayaccountcredentials.model.GatewayAccountCredentialState.CREATED;
 
 @ExtendWith(MockitoExtension.class)
 class AdyenAccountHolderNotificationHandlerTest {
@@ -60,6 +66,8 @@ class AdyenAccountHolderNotificationHandlerTest {
     @Mock
     private AdyenAccountCapabilitiesDao mockAdyenAccountCapabilitiesDao;
 
+    private static final Instant NOW = Instant.parse("2026-12-10T10:30:00Z");
+
     private AdyenAccountHolderNotificationHandler adyenAccountHolderNotificationHandler;
 
     private AccountHolderNotificationRequest accountHolderNotificationRequest;
@@ -69,7 +77,7 @@ class AdyenAccountHolderNotificationHandlerTest {
     @BeforeEach
     void setUp() {
         adyenAccountHolderNotificationHandler = new AdyenAccountHolderNotificationHandler(mockAdyenWebhookDeserialiser,
-                mockGatewayAccountCredentialsDao, mockAdyenAccountCapabilitiesDao);
+                mockGatewayAccountCredentialsDao, mockAdyenAccountCapabilitiesDao, InstantSource.fixed(NOW));
     }
 
     @Test
@@ -256,6 +264,88 @@ class AdyenAccountHolderNotificationHandlerTest {
         logs.assertDoesNotContain("account capability to value");
     }
 
+    @Test
+    void shouldActivateCredentialWhenAllCapabilitiesAreTrue() {
+        var accountHolder = setupAdyenWebhookRequest(createAccountCapabilities(true, VALID));
+        var adyenGatewayAccountCredentialsEntity = setupGatewayAccountEntity();
+
+        when(mockAdyenWebhookDeserialiser.deserialiseAccountHolderPayload(any())).thenReturn(accountHolderNotificationRequest);
+        when(mockGatewayAccountCredentialsDao.findByPaymentProviderAndCredentialsKeyValue(ADYEN.getName(),
+                AdyenCredentials.ADYEN_ACCOUNT_HOLDER_ID,
+                accountHolder.getId())).thenReturn(Optional.of(adyenGatewayAccountCredentialsEntity));
+
+        adyenAccountHolderNotificationHandler.process(payload);
+
+        logs.assertContains("Adyen gateway account credential is now ACTIVE");
+        assertThat(adyenGatewayAccountCredentialsEntity.getState(), is(ACTIVE));
+        assertThat(adyenGatewayAccountCredentialsEntity.getActiveStartDate(), is(NOW));
+
+        ArgumentCaptor<GatewayAccountCredentialsEntity> credentialEntityArgumentCaptor = ArgumentCaptor.forClass(GatewayAccountCredentialsEntity.class);
+        verify(mockGatewayAccountCredentialsDao).merge(credentialEntityArgumentCaptor.capture());
+    }
+
+    @Test
+    void shouldNotActivateCredentialWhenCapabilitiesAreFalse() {
+        var accountHolder = setupAdyenWebhookRequest(createAccountCapabilities(false, INVALID));
+        var adyenGatewayAccountCredentialsEntity = setupGatewayAccountEntity();
+
+        when(mockAdyenWebhookDeserialiser.deserialiseAccountHolderPayload(any())).thenReturn(accountHolderNotificationRequest);
+        when(mockGatewayAccountCredentialsDao.findByPaymentProviderAndCredentialsKeyValue(ADYEN.getName(),
+                AdyenCredentials.ADYEN_ACCOUNT_HOLDER_ID,
+                accountHolder.getId())).thenReturn(Optional.of(adyenGatewayAccountCredentialsEntity));
+
+        adyenAccountHolderNotificationHandler.process(payload);
+
+        logs.assertDoesNotContain("Adyen gateway account credential is now ACTIVE");
+        assertThat(adyenGatewayAccountCredentialsEntity.getState(), is(CREATED));
+        assertNull(adyenGatewayAccountCredentialsEntity.getActiveStartDate());
+        verifyNoMoreInteractions(mockGatewayAccountCredentialsDao);
+    }
+    
+    @Test
+    void shouldNotActivateCredentialWhenSomeCapabilitiesAreMissing() {
+        var accountCapability = new AccountHolderCapability();
+        accountCapability.setVerificationStatus(VALID);
+        accountCapability.setAllowed(true);
+        var capabilities = Map.of(
+                "receiveFromPlatformPayments", accountCapability,
+                "receiveFromBalanceAccount", accountCapability);
+        
+        var accountHolder = setupAdyenWebhookRequest(capabilities);
+        var adyenGatewayAccountCredentialsEntity = setupGatewayAccountEntity();
+
+        when(mockAdyenWebhookDeserialiser.deserialiseAccountHolderPayload(any())).thenReturn(accountHolderNotificationRequest);
+        when(mockGatewayAccountCredentialsDao.findByPaymentProviderAndCredentialsKeyValue(ADYEN.getName(),
+                AdyenCredentials.ADYEN_ACCOUNT_HOLDER_ID,
+                accountHolder.getId())).thenReturn(Optional.of(adyenGatewayAccountCredentialsEntity));
+
+        adyenAccountHolderNotificationHandler.process(payload);
+
+        logs.assertDoesNotContain("Adyen gateway account credential is now ACTIVE");
+        assertThat(adyenGatewayAccountCredentialsEntity.getState(), is(CREATED));
+        assertNull(adyenGatewayAccountCredentialsEntity.getActiveStartDate());
+        verifyNoMoreInteractions(mockGatewayAccountCredentialsDao);
+    }
+
+    @Test
+    void shouldNotActivateCredentialWhenActiveCredentialAlreadyExists() {
+        var accountHolder = setupAdyenWebhookRequest(createAccountCapabilities(true, VALID));
+        var adyenGatewayAccountCredentialsEntity = setupGatewayAccountEntity();
+
+        when(mockAdyenWebhookDeserialiser.deserialiseAccountHolderPayload(any())).thenReturn(accountHolderNotificationRequest);
+        when(mockGatewayAccountCredentialsDao.findByPaymentProviderAndCredentialsKeyValue(ADYEN.getName(),
+                AdyenCredentials.ADYEN_ACCOUNT_HOLDER_ID,
+                accountHolder.getId())).thenReturn(Optional.of(adyenGatewayAccountCredentialsEntity));
+        when(mockGatewayAccountCredentialsDao.hasActiveCredentials(adyenGatewayAccountCredentialsEntity.getGatewayAccountId())).thenReturn(true);
+
+        adyenAccountHolderNotificationHandler.process(payload);
+
+        logs.assertDoesNotContain("Adyen gateway account credential is now ACTIVE");
+        assertThat(adyenGatewayAccountCredentialsEntity.getState(), is(CREATED));
+        assertNull(adyenGatewayAccountCredentialsEntity.getActiveStartDate());
+        verifyNoMoreInteractions(mockGatewayAccountCredentialsDao);
+    }
+
     private static Map<String, AccountHolderCapability> createAccountCapabilities(Boolean allowed, VerificationStatusEnum verificationStatus) {
         var accountCapability = new AccountHolderCapability();
         accountCapability.setVerificationStatus(verificationStatus);
@@ -284,7 +374,7 @@ class AdyenAccountHolderNotificationHandlerTest {
                 Map.of("legal_entity_id", "LEM0000000000000001",
                         "store_id", "ST00000000000000000000001",
                         "account_holder_id", "AH3227C223222H5J4DCLW9VBV",
-                        "balance_account_id", "BA0000000000000000000001"), ACTIVE);
+                        "balance_account_id", "BA0000000000000000000001"), CREATED);
         gatewayAccountEntity.setGatewayAccountCredentials(List.of(adyenGatewayAccountCredentialsEntity));
         return adyenGatewayAccountCredentialsEntity;
     }

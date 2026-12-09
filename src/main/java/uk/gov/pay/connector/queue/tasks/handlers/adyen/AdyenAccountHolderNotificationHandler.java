@@ -12,9 +12,13 @@ import uk.gov.pay.connector.gatewayaccount.model.AdyenCredentials;
 import uk.gov.pay.connector.gatewayaccountcredentials.dao.GatewayAccountCredentialsDao;
 import uk.gov.pay.connector.gatewayaccountcredentials.model.GatewayAccountCredentialsEntity;
 
+import java.time.InstantSource;
+
 import static com.adyen.model.configurationwebhooks.AccountHolderCapability.VerificationStatusEnum.VALID;
 import static java.lang.Boolean.TRUE;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.ADYEN;
+import static uk.gov.pay.connector.gatewayaccountcredentials.model.GatewayAccountCredentialState.ACTIVE;
+import static uk.gov.service.payments.logging.LoggingKeys.GATEWAY_ACCOUNT_ID;
 
 public class AdyenAccountHolderNotificationHandler {
 
@@ -28,14 +32,16 @@ public class AdyenAccountHolderNotificationHandler {
     private final AdyenWebhookDeserialiser adyenWebhookDeserialiser;
     private final GatewayAccountCredentialsDao gatewayAccountCredentialsDao;
     private final AdyenAccountCapabilitiesDao adyenAccountCapabilitiesDao;
+    private final InstantSource instantSource;
 
     @Inject
     public AdyenAccountHolderNotificationHandler(AdyenWebhookDeserialiser adyenWebhookDeserialiser,
                                                  GatewayAccountCredentialsDao gatewayAccountCredentialsDao,
-                                                 AdyenAccountCapabilitiesDao adyenAccountCapabilitiesDao) {
+                                                 AdyenAccountCapabilitiesDao adyenAccountCapabilitiesDao, InstantSource instantSource) {
         this.adyenWebhookDeserialiser = adyenWebhookDeserialiser;
         this.gatewayAccountCredentialsDao = gatewayAccountCredentialsDao;
         this.adyenAccountCapabilitiesDao = adyenAccountCapabilitiesDao;
+        this.instantSource = instantSource;
     }
 
     public void process(String payload) {
@@ -106,6 +112,19 @@ public class AdyenAccountHolderNotificationHandler {
             });
 
             adyenAccountCapabilitiesDao.merge(adyenAccountCapabilities);
+            
+            if(areAllCapabilitiesEnabled(adyenAccountCapabilities) && !gatewayAccountCredentialsDao.hasActiveCredentials(gatewayAccount.getId())) {
+                gatewayAccountCredentials.setState(ACTIVE);
+                gatewayAccountCredentials.setActiveStartDate(instantSource.instant());
+                gatewayAccountCredentialsDao.merge(gatewayAccountCredentials);
+                
+                LOGGER.atInfo()
+                        .setMessage("Adyen gateway account credential is now ACTIVE")
+                        .addKeyValue("account_holder_id", accountHolderId)
+                        .addKeyValue(GATEWAY_ACCOUNT_ID, gatewayAccount.getId())
+                        .addKeyValue("credential_external_id", gatewayAccountCredentials.getExternalId())
+                        .log();
+            }
         } else {
             LOGGER.atInfo()
                     .setMessage("Ignoring balancePlatform.accountHolder.updated event with no capabilities")
@@ -135,5 +154,13 @@ public class AdyenAccountHolderNotificationHandler {
     private static boolean isIsValidAndAllowed(AccountHolderCapability capability) {
         return VALID.equals(capability.getVerificationStatus())
                 && TRUE.equals(capability.getAllowed());
+    }
+
+    private static boolean areAllCapabilitiesEnabled(AdyenAccountCapabilitiesEntity adyenAccountCapabilities) {
+       return (adyenAccountCapabilities.isReceiveFromPlatformAccount() &&
+               adyenAccountCapabilities.isReceiveFromBalanceAccount() &&
+               adyenAccountCapabilities.isSendToBalanceAccount() &&
+               adyenAccountCapabilities.isSendToTransferInstrument() &&
+               adyenAccountCapabilities.isReceivePayments());
     }
 }
