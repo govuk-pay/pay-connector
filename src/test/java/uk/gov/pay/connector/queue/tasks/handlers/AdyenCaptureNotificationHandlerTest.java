@@ -147,7 +147,7 @@ class AdyenCaptureNotificationHandlerTest {
         when(mockNotificationItem.getReason()).thenReturn("Technical issue");
         when(mockCharge.getExternalId()).thenReturn("charge_external_id-123");
 
-        adyenCaptureNotificationHandler.processCaptureFailed(mockNotificationItem, mockCharge);
+        adyenCaptureNotificationHandler.processCaptureFailedNotification(mockNotificationItem, mockCharge);
 
         var keyValuePairs = logs.getEvents().stream()
                 .flatMap(event -> event.getKeyValuePairs().stream()).toList();

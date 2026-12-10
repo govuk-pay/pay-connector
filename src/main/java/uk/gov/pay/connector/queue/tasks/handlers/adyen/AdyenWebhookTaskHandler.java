@@ -96,7 +96,7 @@ public class AdyenWebhookTaskHandler {
             case EVENT_CODE_CAPTURE -> adyenCaptureNotificationHandler.process(item, foundCharge);
             case EVENT_CODE_REFUND -> adyenRefundNotificationHandler.process(item, foundCharge);
             case EVENT_CODE_CANCELLATION -> adyenCancellationNotificationHandler.process(item, foundCharge);
-            case EVENT_CODE_CAPTURE_FAILED-> adyenCaptureNotificationHandler.processCaptureFailed(item, foundCharge);
+            case EVENT_CODE_CAPTURE_FAILED-> adyenCaptureNotificationHandler.processCaptureFailedNotification(item, foundCharge);
             default -> LOGGER.atWarn()
                     .setMessage("Ignoring unsupported Adyen webhook item")
                     .addKeyValue("event_code", item.getEventCode())
