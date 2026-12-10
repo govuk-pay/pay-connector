@@ -1,9 +1,11 @@
 package uk.gov.pay.connector.queue.tasks.handlers.adyen;
 
 import com.adyen.model.configurationwebhooks.AccountHolderCapability;
+import com.google.inject.persist.Transactional;
 import jakarta.inject.Inject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import uk.gov.pay.connector.gateway.adyen.webhook.AdyenWebhookDeserialiser;
 import uk.gov.pay.connector.gateway.exception.AdyenNotificationException;
 import uk.gov.pay.connector.gatewayaccount.dao.AdyenAccountCapabilitiesDao;
@@ -23,6 +25,10 @@ import static uk.gov.service.payments.logging.LoggingKeys.GATEWAY_ACCOUNT_ID;
 public class AdyenAccountHolderNotificationHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(AdyenAccountHolderNotificationHandler.class);
+    private static final String ACCOUNT_HOLDER_ID = "account_holder_id";
+    private static final String LEGAL_ENTITY_ID = "legal_entity_id";
+    private static final String CAPABILITY_NAME = "capability_name";
+    private static final String CAPABILITY_VALID_AND_ALLOWED = "capability_valid_and_allowed";
     public static final String RECEIVE_FROM_PLATFORM_PAYMENTS = "receiveFromPlatformPayments";
     public static final String RECEIVE_FROM_BALANCE_ACCOUNT = "receiveFromBalanceAccount";
     public static final String SEND_TO_BALANCE_ACCOUNT = "sendToBalanceAccount";
@@ -44,6 +50,7 @@ public class AdyenAccountHolderNotificationHandler {
         this.instantSource = instantSource;
     }
 
+    @Transactional
     public void process(String payload) {
         var accountHolderNotificationRequest = adyenWebhookDeserialiser.deserialiseAccountHolderPayload(payload);
         var accountHolderNotificationData = accountHolderNotificationRequest.getData();
@@ -67,68 +74,78 @@ public class AdyenAccountHolderNotificationHandler {
         var legalEntityId = accountHolderNotificationData.getAccountHolder().getLegalEntityId();
         var accountHolderId = accountHolder.getId();
 
-        LOGGER.atInfo()
-                .setMessage("Received a balancePlatform.accountHolder.updated event for Adyen legal entity {}")
-                .addArgument(legalEntityId)
-                .addKeyValue("account_holder_id", accountHolderId)
-                .log();
+        MDC.put(ACCOUNT_HOLDER_ID, accountHolderId);
+        if (legalEntityId != null) {
+            MDC.put(LEGAL_ENTITY_ID, legalEntityId);
+        }
+        try {
+            LOGGER.atInfo()
+                    .setMessage("Received Adyen account holder update webhook")
+                    .log();
 
-        var gatewayAccountCredentials = getGatewayAccountCredentials(accountHolderId);
-        var gatewayAccount = gatewayAccountCredentials.getGatewayAccountEntity();
+            var gatewayAccountCredentials = getGatewayAccountCredentials(accountHolderId);
+            var gatewayAccount = gatewayAccountCredentials.getGatewayAccountEntity();
 
-        var adyenAccountCapabilities = adyenAccountCapabilitiesDao.findByGatewayAccountId(gatewayAccount.getId())
-                .orElseGet(AdyenAccountCapabilitiesEntity::new);
+            var adyenAccountCapabilities = adyenAccountCapabilitiesDao.findByGatewayAccountCredentialId(gatewayAccountCredentials.getId())
+                    .orElseGet(AdyenAccountCapabilitiesEntity::new);
 
-        var webhookCapabilities = accountHolder.getCapabilities();
+            var webhookCapabilities = accountHolder.getCapabilities();
 
-        if (webhookCapabilities != null) {
-            adyenAccountCapabilities.setGatewayAccount(gatewayAccount);
-            adyenAccountCapabilities.setGatewayAccountCredential(gatewayAccountCredentials);
+            if (webhookCapabilities != null) {
+                adyenAccountCapabilities.setGatewayAccount(gatewayAccount);
+                adyenAccountCapabilities.setGatewayAccountCredential(gatewayAccountCredentials);
 
-            webhookCapabilities.forEach((capabilityName, capability) -> {
-                boolean isValidAndAllowed = isIsValidAndAllowed(capability);
+                webhookCapabilities.forEach((capabilityName, capability) -> {
+                    boolean isValidAndAllowed = isIsValidAndAllowed(capability);
 
-                switch (capabilityName) {
-                    case RECEIVE_FROM_PLATFORM_PAYMENTS -> adyenAccountCapabilities.setReceiveFromPlatformAccount(isValidAndAllowed);
-                    case RECEIVE_FROM_BALANCE_ACCOUNT -> adyenAccountCapabilities.setReceiveFromBalanceAccount(isValidAndAllowed);
-                    case SEND_TO_BALANCE_ACCOUNT -> adyenAccountCapabilities.setSendToBalanceAccount(isValidAndAllowed);
-                    case SEND_TO_TRANSFER_INSTRUMENT -> adyenAccountCapabilities.setSendToTransferInstrument(isValidAndAllowed);
-                    case RECEIVE_PAYMENTS -> adyenAccountCapabilities.setReceivePayments(isValidAndAllowed);
-                    default -> {
-                        LOGGER.atInfo().setMessage("Received capability \"{}\" not relevant")
-                                .addArgument(capabilityName)
-                                .log();
-                        return;
+                    switch (capabilityName) {
+                        case RECEIVE_FROM_PLATFORM_PAYMENTS ->
+                                adyenAccountCapabilities.setReceiveFromPlatformAccount(isValidAndAllowed);
+                        case RECEIVE_FROM_BALANCE_ACCOUNT ->
+                                adyenAccountCapabilities.setReceiveFromBalanceAccount(isValidAndAllowed);
+                        case SEND_TO_BALANCE_ACCOUNT ->
+                                adyenAccountCapabilities.setSendToBalanceAccount(isValidAndAllowed);
+                        case SEND_TO_TRANSFER_INSTRUMENT ->
+                                adyenAccountCapabilities.setSendToTransferInstrument(isValidAndAllowed);
+                        case RECEIVE_PAYMENTS -> adyenAccountCapabilities.setReceivePayments(isValidAndAllowed);
+                        default -> {
+                            LOGGER.atError()
+                                    .setMessage("Received unexpected Adyen account capability")
+                                    .addKeyValue(CAPABILITY_NAME, capabilityName)
+                                    .log();
+                            return;
+                        }
                     }
+
+                    LOGGER.atInfo()
+                            .setMessage("Updated Adyen capability")
+                            .addKeyValue(CAPABILITY_NAME, capabilityName)
+                            .addKeyValue(CAPABILITY_VALID_AND_ALLOWED, isValidAndAllowed)
+                            .log();
+                });
+
+                adyenAccountCapabilitiesDao.merge(adyenAccountCapabilities);
+
+                if (areAllCapabilitiesEnabled(adyenAccountCapabilities) && !gatewayAccountCredentialsDao.hasActiveCredentials(gatewayAccount.getId())) {
+                    gatewayAccountCredentials.setState(ACTIVE);
+                    gatewayAccountCredentials.setActiveStartDate(instantSource.instant());
+                    gatewayAccountCredentialsDao.merge(gatewayAccountCredentials);
+
+                    LOGGER.atInfo()
+                            .setMessage("Adyen gateway account credential is now ACTIVE")
+                            .addKeyValue("account_holder_id", accountHolderId)
+                            .addKeyValue(GATEWAY_ACCOUNT_ID, gatewayAccount.getId())
+                            .addKeyValue("credential_external_id", gatewayAccountCredentials.getExternalId())
+                            .log();
                 }
-
+            } else {
                 LOGGER.atInfo()
-                        .setMessage("Updated \"{}\" account capability to value \"{}\" for Adyen legal entity {}")
-                        .addArgument(capabilityName)
-                        .addArgument(isValidAndAllowed)
-                        .addArgument(legalEntityId)
-                        .addKeyValue("account_holder_id", accountHolderId)
-                        .log();
-            });
-
-            adyenAccountCapabilitiesDao.merge(adyenAccountCapabilities);
-            
-            if(areAllCapabilitiesEnabled(adyenAccountCapabilities) && !gatewayAccountCredentialsDao.hasActiveCredentials(gatewayAccount.getId())) {
-                gatewayAccountCredentials.setState(ACTIVE);
-                gatewayAccountCredentials.setActiveStartDate(instantSource.instant());
-                gatewayAccountCredentialsDao.merge(gatewayAccountCredentials);
-                
-                LOGGER.atInfo()
-                        .setMessage("Adyen gateway account credential is now ACTIVE")
-                        .addKeyValue("account_holder_id", accountHolderId)
-                        .addKeyValue(GATEWAY_ACCOUNT_ID, gatewayAccount.getId())
-                        .addKeyValue("credential_external_id", gatewayAccountCredentials.getExternalId())
+                        .setMessage("Ignoring Adyen account holder update webhook with no capabilities")
                         .log();
             }
-        } else {
-            LOGGER.atInfo()
-                    .setMessage("Ignoring balancePlatform.accountHolder.updated event with no capabilities")
-                    .log();
+        } finally {
+            MDC.remove(ACCOUNT_HOLDER_ID);
+            MDC.remove(LEGAL_ENTITY_ID);
         }
     }
 
@@ -143,7 +160,7 @@ public class AdyenAccountHolderNotificationHandler {
         if (gatewayAccountCredentials.isEmpty()) {
             LOGGER.atError()
                     .setMessage("No Adyen gateway account credentials found for account holder webhook")
-                    .addKeyValue("accountHolderId", accountHolderId)
+                    .addKeyValue(ACCOUNT_HOLDER_ID, accountHolderId)
                     .log();
             throw new AdyenNotificationException("No Adyen gateway account credentials found for account holder webhook");
         }

@@ -17,7 +17,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.slf4j.event.KeyValuePair;
 import uk.gov.pay.connector.gateway.adyen.webhook.AdyenWebhookDeserialiser;
 import uk.gov.pay.connector.gateway.exception.AdyenNotificationException;
 import uk.gov.pay.connector.gatewayaccount.dao.AdyenAccountCapabilitiesDao;
@@ -37,11 +36,12 @@ import java.util.Optional;
 import static com.adyen.model.configurationwebhooks.AccountHolderCapability.VerificationStatusEnum.INVALID;
 import static com.adyen.model.configurationwebhooks.AccountHolderCapability.VerificationStatusEnum.VALID;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -181,6 +181,7 @@ class AdyenAccountHolderNotificationHandlerTest {
         when(mockGatewayAccountCredentialsDao.findByPaymentProviderAndCredentialsKeyValue(ADYEN.getName(),
                 AdyenCredentials.ADYEN_ACCOUNT_HOLDER_ID,
                 accountHolder.getId())).thenReturn(Optional.of(adyenGatewayAccountCredentialsEntity));
+        when(mockAdyenAccountCapabilitiesDao.findByGatewayAccountCredentialId(anyLong())).thenReturn(Optional.empty());
 
         adyenAccountHolderNotificationHandler.process(payload);
 
@@ -198,10 +199,7 @@ class AdyenAccountHolderNotificationHandlerTest {
         assertThat(entity.isSendToTransferInstrument(), Is.is(capabilityReady));
         assertThat(entity.isReceiveFromBalanceAccount(), Is.is(capabilityReady));
 
-        logs.assertContains("Received a balancePlatform.accountHolder.updated event for Adyen legal entity LE00000000000000000001");
-        List<KeyValuePair> pairs = logs.getEvents().getFirst().getKeyValuePairs();
-        assertThat(pairs.getFirst().key, is("account_holder_id"));
-        assertThat(pairs.getFirst().value.toString(), containsString("someId"));
+        logs.assertContains("Received Adyen account holder update webhook");
 
         List<String> expectedCapabilities = List.of(
                 "receiveFromPlatformPayments",
@@ -211,9 +209,25 @@ class AdyenAccountHolderNotificationHandlerTest {
                 "receivePayments"
         );
 
-        expectedCapabilities.forEach(capability -> logs.assertContains(
-                "Updated \"%s\" account capability to value \"%s\" for Adyen legal entity LE00000000000000000001"
-                        .formatted(capability, capabilityReady)
+        var updateEvents = logs.getEvents().stream()
+                .filter(event -> event.getMessage().equals("Updated Adyen capability"))
+                .toList();
+        assertThat(updateEvents.size(), is(5));
+
+        expectedCapabilities.forEach(expectedCapability -> assertThat(
+                updateEvents.stream()
+                        .flatMap(event -> event.getKeyValuePairs().stream())
+                        .filter(pair -> pair.key.equals("capability_name"))
+                        .map(pair -> String.valueOf(pair.value))
+                        .toList(),
+                hasItems(expectedCapability)
+        ));
+
+        updateEvents.forEach(event -> assertThat(
+                event.getKeyValuePairs().stream()
+                        .anyMatch(pair -> pair.key.equals("capability_valid_and_allowed")
+                                && pair.value.equals(capabilityReady)),
+                is(true)
         ));
     }
 
@@ -228,12 +242,13 @@ class AdyenAccountHolderNotificationHandlerTest {
         when(mockGatewayAccountCredentialsDao.findByPaymentProviderAndCredentialsKeyValue(ADYEN.getName(),
                 AdyenCredentials.ADYEN_ACCOUNT_HOLDER_ID,
                 accountHolder.getId())).thenReturn(Optional.of(adyenGatewayAccountCredentialsEntity));
+        when(mockAdyenAccountCapabilitiesDao.findByGatewayAccountCredentialId(anyLong())).thenReturn(Optional.empty());
 
         adyenAccountHolderNotificationHandler.process(payload);
 
         verify(mockAdyenAccountCapabilitiesDao, never()).persist(any());
 
-        logs.assertContains("Ignoring balancePlatform.accountHolder.updated event with no capabilities");
+        logs.assertContains("Ignoring Adyen account holder update webhook with no capabilities");
     }
 
     @Test
@@ -257,10 +272,19 @@ class AdyenAccountHolderNotificationHandlerTest {
         when(mockGatewayAccountCredentialsDao.findByPaymentProviderAndCredentialsKeyValue(ADYEN.getName(),
                 AdyenCredentials.ADYEN_ACCOUNT_HOLDER_ID,
                 accountHolder.getId())).thenReturn(Optional.of(adyenGatewayAccountCredentialsEntity));
+        when(mockAdyenAccountCapabilitiesDao.findByGatewayAccountCredentialId(anyLong())).thenReturn(Optional.empty());
 
         adyenAccountHolderNotificationHandler.process(payload);
 
-        logs.assertContains(String.format("Received capability \"%s\" not relevant", unexpectedCapability));
+        logs.assertContains("Received unexpected Adyen account capability");
+        var unexpectedCapabilityEvent = logs.getEvents().stream()
+                .filter(event -> event.getMessage().equals("Received unexpected Adyen account capability"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(unexpectedCapabilityEvent.getLevel().toString(), is("ERROR"));
+        assertThat(unexpectedCapabilityEvent.getKeyValuePairs().stream()
+                        .anyMatch(pair -> pair.key.equals("capability_name")
+                        && pair.value.equals(unexpectedCapability)), is(true));
         logs.assertDoesNotContain("account capability to value");
     }
 
@@ -375,6 +399,7 @@ class AdyenAccountHolderNotificationHandlerTest {
                         "store_id", "ST00000000000000000000001",
                         "account_holder_id", "AH3227C223222H5J4DCLW9VBV",
                         "balance_account_id", "BA0000000000000000000001"), CREATED);
+        adyenGatewayAccountCredentialsEntity.setId(1L);
         gatewayAccountEntity.setGatewayAccountCredentials(List.of(adyenGatewayAccountCredentialsEntity));
         return adyenGatewayAccountCredentialsEntity;
     }
@@ -392,4 +417,3 @@ class AdyenAccountHolderNotificationHandlerTest {
         return accountHolder;
     }
 }
-

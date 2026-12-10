@@ -15,12 +15,13 @@ public class AdyenAccountCapabilitiesDao extends JpaDao<AdyenAccountCapabilities
         super(entityManager);
     }
     
-    public Optional<AdyenAccountCapabilitiesEntity> findByGatewayAccountId(Long gatewayAccountId) {
-        String query = "SELECT ac FROM AdyenAccountCapabilitiesEntity ac WHERE ac.gatewayAccount.id = :gatewayAccountId";
+    public Optional<AdyenAccountCapabilitiesEntity> findByGatewayAccountCredentialId(Long gatewayAccountCredentialId) {
+        String query = "SELECT ac FROM AdyenAccountCapabilitiesEntity ac " +
+                "WHERE ac.gatewayAccountCredential.id = :gatewayAccountCredentialId";
         
         return entityManager.get()
                 .createQuery(query, AdyenAccountCapabilitiesEntity.class)
-                .setParameter("gatewayAccountId", gatewayAccountId)
+                .setParameter("gatewayAccountCredentialId", gatewayAccountCredentialId)
                 .setMaxResults(1)
                 .getResultList()
                 .stream().findFirst();
