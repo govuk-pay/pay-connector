@@ -130,7 +130,7 @@ class AdyenWebhookTaskHandlerTest {
 
         adyenWebhookTaskHandler.processAdyenWebhookNotification(payload);
 
-        verify(mockAdyenCaptureNotificationHandler).processCaptureFailed(mockNotificationItem, mockCharge);
+        verify(mockAdyenCaptureNotificationHandler).processCaptureFailedNotification(mockNotificationItem, mockCharge);
         verify(mockAdyenCaptureNotificationHandler, never()).process(any(), any());
     }
 

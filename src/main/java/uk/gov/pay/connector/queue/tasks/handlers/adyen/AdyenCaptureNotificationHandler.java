@@ -74,7 +74,7 @@ public class AdyenCaptureNotificationHandler {
         removeLogsFromMDC(loggingKeys);
     }
 
-    public void processCaptureFailed(NotificationRequestItem item, Charge charge) {
+    public void processCaptureFailedNotification(NotificationRequestItem item, Charge charge) {
         LOGGER.atWarn()
                 .setMessage("Adyen CAPTURE_FAILED webhook received")
                 .addKeyValue(GATEWAY_TRANSACTION_ID, item.getOriginalReference())
