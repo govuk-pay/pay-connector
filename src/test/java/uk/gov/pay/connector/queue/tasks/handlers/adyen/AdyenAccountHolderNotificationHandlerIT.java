@@ -12,9 +12,12 @@ import java.util.Map;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasEntry;
 import static org.hamcrest.core.Is.is;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.ADYEN;
 import static uk.gov.pay.connector.gatewayaccount.model.GatewayAccountType.LIVE;
+import static uk.gov.pay.connector.gatewayaccountcredentials.model.GatewayAccountCredentialState.CREATED;
 import static uk.gov.pay.connector.util.AddGatewayAccountCredentialsParams.AddGatewayAccountCredentialsParamsBuilder.anAddGatewayAccountCredentialsParams;
+import static uk.gov.pay.connector.util.RandomTestDataGeneratorUtils.secureRandomLong;
 import static uk.gov.pay.connector.util.TestTemplateResourceLoader.ADYEN_CONFIGURATION_NOTIFICATION;
 import static uk.gov.pay.connector.util.TestTemplateResourceLoader.load;
 
@@ -23,35 +26,20 @@ class AdyenAccountHolderNotificationHandlerIT {
     @RegisterExtension
     public static AppWithPostgresAndSqsExtension app = new AppWithPostgresAndSqsExtension();
 
+    private static final String accountHolderIdOne = "AH32DBQ22322CV5QCBNZ99XZ2";
+    private static final Long adyenGatewayAccountId = secureRandomLong();
+    private static final String serviceId = "service-123";
+
     @Test
     void shouldProcessAdyenConfigurationWebhook() {
         AdyenWebhookTaskHandler taskHandler = app.getInstanceFromGuiceContainer(AdyenWebhookTaskHandler.class);
 
-        var serviceId = "service-123";
-        var adyenGatewayAccountId = 500L;
-        var accountHolderId = "AH32DBQ22322CV5QCBNZ99XZ2";
-        var adyenCredentialsParams = anAddGatewayAccountCredentialsParams()
-                .withGatewayAccountId(adyenGatewayAccountId)
-                .withPaymentProvider(ADYEN.getName())
-                .withCredentials(Map.of("legal_entity_id", "LEM0000000000000001",
-                        "store_id", "ST00000000000000000000001",
-                        "account_holder_id", accountHolderId,
-                        "balance_account_id", "BA0000000000000000000001"))
-                .build();
-
-        app.getDatabaseFixtures()
-                .aTestAccount()
-                .withAccountId(adyenGatewayAccountId)
-                .withServiceId(serviceId)
-                .withPaymentProvider(ADYEN.getName())
-                .withType(LIVE)
-                .withGatewayAccountCredentials(Collections.singletonList(adyenCredentialsParams))
-                .insert();
+        setUpTestAccount();
 
         String payload = TestTemplateResourceLoader.load(ADYEN_CONFIGURATION_NOTIFICATION)
                 .replace("{{receivePayments_verificationStatus}}", "invalid")
                 .replace("{{sendToBalanceAccount_verificationStatus}}", "valid")
-                .replace("{{accountHolderId}}", accountHolderId)
+                .replace("{{accountHolderId}}", accountHolderIdOne)
                 .replace("{{environment}}", "test");
 
         taskHandler.processAdyenConfigurationWebhookNotification(payload);
@@ -68,7 +56,7 @@ class AdyenAccountHolderNotificationHandlerIT {
         String secondPayload = TestTemplateResourceLoader.load(ADYEN_CONFIGURATION_NOTIFICATION)
                 .replace("{{receivePayments_verificationStatus}}", "valid")
                 .replace("{{sendToBalanceAccount_verificationStatus}}", "invalid")
-                .replace("{{accountHolderId}}", accountHolderId)
+                .replace("{{accountHolderId}}", accountHolderIdOne)
                 .replace("{{environment}}", "test");
 
         taskHandler.processAdyenConfigurationWebhookNotification(secondPayload);
@@ -86,8 +74,6 @@ class AdyenAccountHolderNotificationHandlerIT {
     void shouldUpdateCapabilitiesForMatchingCredentialOnlyWhenGatewayHasMultipleCredentials() {
         AdyenAccountHolderNotificationHandler handler = app.getInstanceFromGuiceContainer(AdyenAccountHolderNotificationHandler.class);
 
-        var adyenGatewayAccountId = 500L;
-        var accountHolderIdOne = "AH32DBQ22322CV5QCBNZ99XZ2";
         var accountHolderIdTwo = "AH32DBQ22322CV5QCBNZ99XZ3";
         var credentialIdOne = 7001L;
         var credentialIdTwo = 7002L;
@@ -95,7 +81,7 @@ class AdyenAccountHolderNotificationHandlerIT {
         app.getDatabaseFixtures()
                 .aTestAccount()
                 .withAccountId(adyenGatewayAccountId)
-                .withServiceId("service-123")
+                .withServiceId(serviceId)
                 .withPaymentProvider(ADYEN.getName())
                 .withType(LIVE)
                 .withGatewayAccountCredentials(List.of(
@@ -122,12 +108,12 @@ class AdyenAccountHolderNotificationHandlerIT {
                                 .build()))
                 .insert();
 
-        handler.process(configurationPayload(accountHolderIdOne, "valid", "invalid"));
-        handler.process(configurationPayload(accountHolderIdTwo, "invalid", "invalid"));
-        handler.process(configurationPayload(accountHolderIdOne, "invalid", "valid"));
+        handler.process(configurationPayload(accountHolderIdOne, "valid", "invalid", "invalid"));
+        handler.process(configurationPayload(accountHolderIdTwo, "invalid", "invalid", "invalid"));
+        handler.process(configurationPayload(accountHolderIdOne, "invalid", "valid", "invalid"));
 
-        var credentialOneCapabilities = getCapabilitiesByCredentialId(adyenGatewayAccountId, credentialIdOne);
-        var credentialTwoCapabilities = getCapabilitiesByCredentialId(adyenGatewayAccountId, credentialIdTwo);
+        var credentialOneCapabilities = getCapabilitiesByCredentialId(credentialIdOne);
+        var credentialTwoCapabilities = getCapabilitiesByCredentialId(credentialIdTwo);
 
         assertThat(credentialOneCapabilities, hasEntry("receive_from_platform_payments", true));
         assertThat(credentialOneCapabilities, hasEntry("receive_from_balance_account", true));
@@ -142,16 +128,49 @@ class AdyenAccountHolderNotificationHandlerIT {
         assertThat(credentialTwoCapabilities, hasEntry("receive_payments", false));
     }
 
-    private String configurationPayload(String accountHolderId, String sendToBalanceStatus, String receivePaymentsStatus) {
+    @Test
+    void shouldActivateCredentialsWhenAllConfigurationWebhooksAreReceivedAndValid() {
+        AdyenAccountHolderNotificationHandler handler = app.getInstanceFromGuiceContainer(AdyenAccountHolderNotificationHandler.class);
+
+        setUpTestAccount();
+
+        handler.process(configurationPayload(accountHolderIdOne, "invalid", "valid", "valid"));
+
+        var adyenAccountCapabilities = app.getDatabaseTestHelper().getAdyenAccountCapabilities(adyenGatewayAccountId).getFirst();
+
+        assertThat(adyenAccountCapabilities, hasEntry("receive_from_platform_payments", true));
+        assertThat(adyenAccountCapabilities, hasEntry("receive_from_balance_account", true));
+        assertThat(adyenAccountCapabilities, hasEntry("send_to_balance_account", false));
+        assertThat(adyenAccountCapabilities, hasEntry("send_to_transfer_instrument", true));
+        assertThat(adyenAccountCapabilities, hasEntry("receive_payments", true));
+
+        handler.process(configurationPayload(accountHolderIdOne, "valid", "valid", "valid"));
+
+        adyenAccountCapabilities = app.getDatabaseTestHelper().getAdyenAccountCapabilities(adyenGatewayAccountId).getFirst();
+
+        assertThat(adyenAccountCapabilities, hasEntry("receive_from_platform_payments", true));
+        assertThat(adyenAccountCapabilities, hasEntry("receive_from_balance_account", true));
+        assertThat(adyenAccountCapabilities, hasEntry("send_to_balance_account", true));
+        assertThat(adyenAccountCapabilities, hasEntry("send_to_transfer_instrument", true));
+        assertThat(adyenAccountCapabilities, hasEntry("receive_payments", true));
+
+        var credentials = app.getDatabaseTestHelper().getGatewayAccountCredentialsForAccount(adyenGatewayAccountId).getFirst();
+
+        assertThat(credentials.get("state"), is("ACTIVE"));
+        assertNotNull(credentials.get("active_start_date"));
+    }
+
+    private String configurationPayload(String accountHolderId, String sendToBalanceStatus, String receivePaymentsStatus, String sendToTransferInstrumentStatus) {
         return load(ADYEN_CONFIGURATION_NOTIFICATION)
                 .replace("{{sendToBalanceAccount_verificationStatus}}", sendToBalanceStatus)
                 .replace("{{receivePayments_verificationStatus}}", receivePaymentsStatus)
+                .replace("{{sendToTransferInstrument_verificationStatus}}", sendToTransferInstrumentStatus)
                 .replace("{{accountHolderId}}", accountHolderId)
                 .replace("{{environment}}", "test");
     }
 
-    private Map<String, Object> getCapabilitiesByCredentialId(Long gatewayAccountId, Long credentialId) {
-        var capabilities = app.getDatabaseTestHelper().getAdyenAccountCapabilities(gatewayAccountId);
+    private Map<String, Object> getCapabilitiesByCredentialId(Long credentialId) {
+        var capabilities = app.getDatabaseTestHelper().getAdyenAccountCapabilities(adyenGatewayAccountId);
         assertThat(capabilities.size(), is(2));
 
         return capabilities.stream()
@@ -160,4 +179,24 @@ class AdyenAccountHolderNotificationHandlerIT {
                 .orElseThrow();
     }
 
+    private static void setUpTestAccount() {
+        var adyenCredentialsParams = anAddGatewayAccountCredentialsParams()
+                .withGatewayAccountId(adyenGatewayAccountId)
+                .withPaymentProvider(ADYEN.getName())
+                .withState(CREATED)
+                .withCredentials(Map.of("legal_entity_id", "LEM0000000000000001",
+                        "store_id", "ST00000000000000000000001",
+                        "account_holder_id", accountHolderIdOne,
+                        "balance_account_id", "BA0000000000000000000001"))
+                .build();
+
+        app.getDatabaseFixtures()
+                .aTestAccount()
+                .withAccountId(adyenGatewayAccountId)
+                .withServiceId(serviceId)
+                .withPaymentProvider(ADYEN.getName())
+                .withType(LIVE)
+                .withGatewayAccountCredentials(Collections.singletonList(adyenCredentialsParams))
+                .insert();
+    }
 }
