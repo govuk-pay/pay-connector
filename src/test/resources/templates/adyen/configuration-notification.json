@@ -90,7 +90,7 @@
         "sendToTransferInstrument": {
           "enabled": true,
           "requested": true,
-          "allowed": false,
+          "allowed": true,
           "problems": [
             {
               "entity": {
@@ -112,7 +112,7 @@
               ]
             }
           ],
-          "verificationStatus": "invalid"
+          "verificationStatus": "{{sendToTransferInstrument_verificationStatus}}"
         },
         "receivePayments": {
           "enabled": true,
