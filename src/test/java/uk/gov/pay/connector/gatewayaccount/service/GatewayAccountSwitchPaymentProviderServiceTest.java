@@ -1,5 +1,6 @@
 package uk.gov.pay.connector.gatewayaccount.service;
 
+import com.stripe.Stripe;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -11,7 +12,16 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
+import uk.gov.pay.connector.app.StripeAuthTokens;
+import uk.gov.pay.connector.app.StripeGatewayConfig;
+import uk.gov.pay.connector.gateway.GatewayClient;
+import uk.gov.pay.connector.gateway.GatewayException;
+import uk.gov.pay.connector.gateway.GatewayOrder;
 import uk.gov.pay.connector.gateway.PaymentGatewayName;
 import uk.gov.pay.connector.gatewayaccount.GatewayAccountSwitchPaymentProviderRequest;
 import uk.gov.pay.connector.gatewayaccount.dao.GatewayAccountDao;
@@ -22,8 +32,10 @@ import uk.gov.pay.connector.gatewayaccount.model.GatewayAccountType;
 import uk.gov.pay.connector.gatewayaccountcredentials.dao.GatewayAccountCredentialsDao;
 import uk.gov.pay.connector.gatewayaccountcredentials.model.GatewayAccountCredentialsEntity;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -53,10 +65,20 @@ class GatewayAccountSwitchPaymentProviderServiceTest {
 
     @Mock
     private GatewayAccountDao mockGatewayAccountDao;
+    
+    @Mock
+    private StripeGatewayConfig mockStripeGatewayConfig;
+    
+    @Mock 
+    private GatewayClient mockGatewayClient;
 
     @BeforeEach
     void setUp() {
-        gatewayAccountSwitchPaymentProviderService = new GatewayAccountSwitchPaymentProviderService(mockGatewayAccountDao, mockGatewayAccountCredentialsDao);
+        gatewayAccountSwitchPaymentProviderService = new GatewayAccountSwitchPaymentProviderService(
+                mockGatewayClient, 
+                mockGatewayAccountDao, 
+                mockGatewayAccountCredentialsDao,
+                mockStripeGatewayConfig);
         gatewayAccountEntity = aGatewayAccountEntity().build();
         request = new GatewayAccountSwitchPaymentProviderRequest(randomUuid(), randomUuid());
     }
@@ -330,17 +352,26 @@ class GatewayAccountSwitchPaymentProviderServiceTest {
     
     @Nested
     class convertStripeTestAccountToAdyen {
+        @Mock
+        StripeAuthTokens mockStripeAuthTokens;
         AdyenCredentials adyenCredentials = new AdyenCredentialsFixture().build();
         
         @Test
-        void shouldConvertStripeTestGatewayToAdyen() {
+        void shouldConvertStripeTestGatewayToAdyen() throws GatewayException.GatewayErrorException, GatewayException.GenericGatewayException, GatewayException.GatewayConnectionTimeoutException {
+            lenient().when(mockStripeGatewayConfig.getUrl()).thenReturn("https://api.stripe.com");
+            
             var stripeTestCredential = aGatewayAccountCredentialsEntity()
                     .withState(ACTIVE)
                     .withPaymentProvider(PaymentGatewayName.STRIPE.getName())
                     .build();
             gatewayAccountEntity.setGatewayAccountCredentials(List.of(stripeTestCredential));
             gatewayAccountEntity.setDescription("Stripe test account for a service");
-            
+
+            ArgumentCaptor<Map> headersCaptor = ArgumentCaptor.forClass(Map.class);
+            ArgumentCaptor<GatewayOrder> orderCaptor = ArgumentCaptor.forClass(GatewayOrder.class);
+            when(mockStripeGatewayConfig.getAuthTokens()).thenReturn(mockStripeAuthTokens);
+            when(mockStripeAuthTokens.getTest()).thenReturn("test");
+
             ArgumentCaptor<List<GatewayAccountCredentialsEntity>> credentialsArgumentCaptor = ArgumentCaptor.forClass(List.class);
             ArgumentCaptor<GatewayAccountEntity> gatewayArgumentCaptor = ArgumentCaptor.forClass(GatewayAccountEntity.class);
 
@@ -359,6 +390,16 @@ class GatewayAccountSwitchPaymentProviderServiceTest {
 
             GatewayAccountEntity gatewayAccount = gatewayArgumentCaptor.getValue();
             assertThat(gatewayAccount.getDescription(), is("Adyen test account for a service"));
+
+            verify(mockGatewayClient).postRequestFor(
+                    eq(URI.create("https://api.stripe.com/v1/accounts/1")),
+                    eq(PaymentGatewayName.STRIPE),
+                    eq("test"),
+                    orderCaptor.capture(),
+                    headersCaptor.capture()
+            );
+
+            assertThat(headersCaptor.getValue().get("Authorization"), is("Bearer test"));
         }
 
         @Test
@@ -385,6 +426,9 @@ class GatewayAccountSwitchPaymentProviderServiceTest {
                             .build()));
             gatewayAccountEntity.setType(GatewayAccountType.TEST);
             gatewayAccountEntity.setDescription(gatewayDescription);
+            
+            when(mockStripeGatewayConfig.getAuthTokens()).thenReturn(mockStripeAuthTokens);
+            when(mockStripeAuthTokens.getTest()).thenReturn("test");
 
             ArgumentCaptor<GatewayAccountEntity> gatewayArgumentCaptor = ArgumentCaptor.forClass(GatewayAccountEntity.class);
 

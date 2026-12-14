@@ -1,13 +1,26 @@
 package uk.gov.pay.connector.gatewayaccount.service;
 
 import com.google.inject.persist.Transactional;
+import jakarta.inject.Named;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.MediaType;
 import org.apache.commons.lang3.StringUtils;
+import org.glassfish.jersey.http.HttpHeaders;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import uk.gov.pay.connector.app.StripeGatewayConfig;
+import uk.gov.pay.connector.gateway.ClientFactory;
+import uk.gov.pay.connector.gateway.GatewayClient;
+import uk.gov.pay.connector.gateway.GatewayClientFactory;
+import uk.gov.pay.connector.gateway.GatewayException;
+import uk.gov.pay.connector.gateway.GatewayOrder;
 import uk.gov.pay.connector.gateway.PaymentGatewayName;
+import uk.gov.pay.connector.gateway.model.OrderRequestType;
+import uk.gov.pay.connector.gateway.stripe.StripeSdkClient;
 import uk.gov.pay.connector.gatewayaccount.GatewayAccountSwitchPaymentProviderRequest;
 import uk.gov.pay.connector.gatewayaccount.dao.GatewayAccountDao;
 import uk.gov.pay.connector.gatewayaccount.model.AdyenCredentials;
+import uk.gov.pay.connector.gatewayaccount.model.GatewayAccount;
 import uk.gov.pay.connector.gatewayaccount.model.GatewayAccountEntity;
 import uk.gov.pay.connector.gatewayaccountcredentials.dao.GatewayAccountCredentialsDao;
 import uk.gov.pay.connector.gatewayaccountcredentials.model.GatewayAccountCredentialState;
@@ -16,6 +29,8 @@ import uk.gov.pay.connector.gatewayaccountcredentials.model.GatewayAccountCreden
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
+
+import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -41,11 +56,20 @@ public class GatewayAccountSwitchPaymentProviderService {
 
     private final GatewayAccountCredentialsDao gatewayAccountCredentialsDao;
     private final GatewayAccountDao gatewayAccountDao;
+    private StripeGatewayConfig stripeGatewayConfig;
+    private GatewayClient stripeGatewayClient;
 
     @Inject
-    public GatewayAccountSwitchPaymentProviderService(GatewayAccountDao gatewayAccountDao, GatewayAccountCredentialsDao gatewayAccountCredentialsDao) {
+    public GatewayAccountSwitchPaymentProviderService(
+            @Named("StripeGatewayClient") GatewayClient stripeGatewayClient,
+            GatewayAccountDao gatewayAccountDao, 
+            GatewayAccountCredentialsDao gatewayAccountCredentialsDao,
+            StripeGatewayConfig stripeGatewayConfig
+    ) {
+        this.stripeGatewayClient = stripeGatewayClient;
         this.gatewayAccountDao = gatewayAccountDao;
         this.gatewayAccountCredentialsDao = gatewayAccountCredentialsDao;
+        this.stripeGatewayConfig = stripeGatewayConfig;
     }
 
     @Transactional
@@ -92,6 +116,8 @@ public class GatewayAccountSwitchPaymentProviderService {
                 kv("new_payment_provider", switchingCredentialEntity.getPaymentProvider()),
                 kv(USER_EXTERNAL_ID, request.getUserExternalId())
         );
+
+        pauseStripePayoutIfSwitchingToAdyen(activeCredentialEntity, switchingCredentialEntity, gatewayAccountEntity);
     }
 
     @Transactional
@@ -203,6 +229,8 @@ public class GatewayAccountSwitchPaymentProviderService {
                 kv(PROVIDER, PaymentGatewayName.STRIPE.getName()),
                 kv("new_payment_provider", PaymentGatewayName.ADYEN.getName())
         );
+
+        pauseStripePayoutIfSwitchingToAdyen(activeStripeCredential, adyenCredentialEntity, gatewayAccountEntity);
     }
 
     private String replaceAllCaseInsensitive(String value, String target, String replacement) {
@@ -240,5 +268,40 @@ public class GatewayAccountSwitchPaymentProviderService {
     private boolean isActiveStripeCredential(GatewayAccountCredentialsEntity credential) {
         return credential.getPaymentProvider().equals(PaymentGatewayName.STRIPE.getName()) &&
                 credential.getState().equals(ACTIVE);
+    }
+    
+    private void pauseStripePayoutIfSwitchingToAdyen(GatewayAccountCredentialsEntity activeCredentialEntity, 
+                                   GatewayAccountCredentialsEntity switchingCredentialEntity,
+                                   GatewayAccountEntity gatewayAccountEntity) {
+    
+        if (activeCredentialEntity.getPaymentProvider().equals("stripe") && switchingCredentialEntity.getPaymentProvider().equals("adyen")) {
+            URI url = URI.create(String.format("%s/v1/accounts/%s", stripeGatewayConfig.getUrl(), gatewayAccountEntity.getId()));
+
+            String authToken = gatewayAccountEntity.isLive()
+                    ? stripeGatewayConfig.getAuthTokens().getLive()
+                    : stripeGatewayConfig.getAuthTokens().getTest();
+
+            Map<String, String> headers = Map.of(
+                    HttpHeaders.AUTHORIZATION, "Bearer " + authToken
+            );
+
+            GatewayOrder order = new GatewayOrder(
+                    OrderRequestType.CAPTURE,
+                    "setting[payout][schedule][interval]=manual",
+                    MediaType.APPLICATION_FORM_URLENCODED_TYPE
+            );
+
+            try {
+                stripeGatewayClient.postRequestFor(
+                        url,
+                        PaymentGatewayName.valueFrom(gatewayAccountEntity.getGatewayName()),
+                        gatewayAccountEntity.getType(),
+                        order,
+                        headers
+                );
+            } catch (GatewayException e) {
+                throw new WebApplicationException("Failed to update Stripe payout schedule", e, 502);
+            }
+        }
     }
 }

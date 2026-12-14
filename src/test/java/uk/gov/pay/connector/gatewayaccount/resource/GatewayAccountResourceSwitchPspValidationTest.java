@@ -7,6 +7,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import uk.gov.pay.connector.app.GatewayConfig;
+import uk.gov.pay.connector.app.StripeGatewayConfig;
+import uk.gov.pay.connector.gateway.GatewayClient;
 import uk.gov.pay.connector.gatewayaccount.dao.GatewayAccountDao;
 import uk.gov.pay.connector.gatewayaccount.model.GatewayAccountEntity;
 import uk.gov.pay.connector.gatewayaccount.service.GatewayAccountService;
@@ -39,8 +43,10 @@ import static uk.gov.pay.connector.util.RandomIdGenerator.randomUuid;
 @ExtendWith(DropwizardExtensionsSupport.class)
 class GatewayAccountResourceSwitchPspValidationTest {
 
+    private static GatewayClient gatewayClient = mock(GatewayClient.class);
     private static GatewayAccountDao gatewayAccountDao = mock(GatewayAccountDao.class);
     private static GatewayAccountCredentialsDao gatewayAccountCredentialsDao = mock(GatewayAccountCredentialsDao.class);
+    private static StripeGatewayConfig gatewayConfig = mock(StripeGatewayConfig.class);
     private static GatewayAccountService gatewayAccountService = mock(GatewayAccountService.class);
 
     private GatewayAccountEntity gatewayAccountEntity;
@@ -48,7 +54,7 @@ class GatewayAccountResourceSwitchPspValidationTest {
     private static final ResourceExtension resources = ResourceTestRuleWithCustomExceptionMappersBuilder
             .getBuilder()
             .addResource(new GatewayAccountResource(gatewayAccountService, null,null, null,
-                    new GatewayAccountSwitchPaymentProviderService(gatewayAccountDao, gatewayAccountCredentialsDao)))
+                    new GatewayAccountSwitchPaymentProviderService(gatewayClient, gatewayAccountDao, gatewayAccountCredentialsDao, gatewayConfig)))
             .build();
 
     @Nested
