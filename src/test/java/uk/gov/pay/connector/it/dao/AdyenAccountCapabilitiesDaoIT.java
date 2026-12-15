@@ -87,7 +87,7 @@ public class AdyenAccountCapabilitiesDaoIT {
 
         var secondCapability = new AdyenAccountCapabilitiesEntity();
         secondCapability.setGatewayAccount(credentialOne.getGatewayAccountEntity());
-        secondCapability.setGatewayAccountCredential(credentialOne);
+        secondCapability.setGatewayAccountCredential(credentialTwo);
         secondCapability.setReceiveFromPlatformAccount(true);
         secondCapability.setReceiveFromBalanceAccount(true);
         secondCapability.setSendToBalanceAccount(true);

@@ -2303,5 +2303,10 @@
         </createIndex>
     </changeSet>
 
+    <changeSet id="create unique constraint on gateway_accounts_adyen_capabilities gateway_account_id and gateway_account_credential_id" author="">
+        <sql>ALTER TABLE gateway_accounts_adyen_capabilities
+            ADD CONSTRAINT gateway_accounts_adyen_capabilities_gateway_account_id_gateway_account_credential_id_unique
+                UNIQUE (gateway_account_id, gateway_account_credential_id);</sql>
+    </changeSet>
 
 </databaseChangeLog>
