@@ -224,7 +224,7 @@ class AdyenTransferNotificationHandlerIT {
 
     private String createRefundFeeTransferNotification(DatabaseFixtures.TestCharge charge, String refundExternalId) {
         return getFeeTransactionNotificationPayload(charge.getExternalChargeId(), refundExternalId,
-                "PaymentFee", "refunded", "refund", "Fixed");
+                "RefundCommission", "refunded", "refund", "Fixed");
     }
 
     private static void assertFeeDetails(Map<String, Object> gatewayFeeRecord, String feeType,

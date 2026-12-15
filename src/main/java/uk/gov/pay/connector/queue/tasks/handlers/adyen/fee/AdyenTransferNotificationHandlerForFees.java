@@ -47,7 +47,7 @@ import static uk.gov.service.payments.logging.LoggingKeys.REFUND_EXTERNAL_ID;
 
 public class AdyenTransferNotificationHandlerForFees {
 
-    public static final String PAYMENT_FEE = "PaymentFee";
+    public static final String REFUND_COMMISSION = "RefundCommission";
     private final AdyenGatewayConfig adyenGatewayConfig;
     private final ChargeService chargeService;
     private final RefundService refundService;
@@ -140,9 +140,9 @@ public class AdyenTransferNotificationHandlerForFees {
 
     private void processRefundTransferEvent(AdyenTransferData adyenTransferData, String environment) {
 
-        if (!adyenTransferData.categoryData().platformPaymentType().equals(PAYMENT_FEE)) {
+        if (!adyenTransferData.categoryData().platformPaymentType().equals(REFUND_COMMISSION)) {
             LOGGER.atInfo()
-                    .setMessage("Skipping transfer notification for refund fees as it is not PaymentFee payment type")
+                    .setMessage("Skipping transfer notification for refund fees as it is not RefundCommission payment type")
                     .log();
             return;
         }

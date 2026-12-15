@@ -96,6 +96,7 @@ class AdyenTransferNotificationHandlerForFeesTest {
     private final ArgumentCaptor<Event> argumentCaptorForEvent = ArgumentCaptor.forClass(Event.class);
 
     private static final Instant NOW = Instant.parse("2026-01-01T12:00:00Z");
+    private static final String REFUND_COMMISSION = "RefundCommission";
 
     @RegisterExtension
     LogCapturer logs = LogCapturer.create().captureForType(AdyenTransferNotificationHandlerForFees.class);
@@ -421,7 +422,7 @@ class AdyenTransferNotificationHandlerForFeesTest {
 
         @Test
         void shouldProcessRefundTransferEvent() throws QueueException {
-            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee("PaymentFee", "test");
+            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee(REFUND_COMMISSION, "test");
 
             var feeAmount = adyenTransferNotification.data().amount().value();
             var refundFee = Fee.of(GATEWAY, feeAmount, null);
@@ -451,7 +452,7 @@ class AdyenTransferNotificationHandlerForFeesTest {
 
         @Test
         void shouldNotEmitFeeEventForRefundWhenFeeAlreadyExists() {
-            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee("PaymentFee", "test");
+            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee(REFUND_COMMISSION, "test");
 
             when(mockRefundService.findRefundByExternalId(REFUND_EXTERNAL_ID)).thenReturn(Optional.of(refundEntity));
             when(mockFeeDao.insertRefundFeeIfAbsent(any(FeeEntity.class), eq(refundEntity.getId()))).thenReturn(false);
@@ -472,7 +473,7 @@ class AdyenTransferNotificationHandlerForFeesTest {
                 "test, WARN"
         })
         void shouldProcessRefundTransferEventWhenFeeDoesNotMatchConfig(String environment, String logLevel) throws QueueException {
-            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee("PaymentFee", environment);
+            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee(REFUND_COMMISSION, environment);
 
             var feeAmount = adyenTransferNotification.data().amount().value();
             var refundFee = Fee.of(GATEWAY, feeAmount, null);
@@ -510,12 +511,12 @@ class AdyenTransferNotificationHandlerForFeesTest {
             handler.process(adyenTransferNotification);
 
             verifyNoInteractions(mockRefundService, mockFeeDao, mockEventService, instantSource);
-            logs.assertContains("Skipping transfer notification for refund fees as it is not PaymentFee payment type");
+            logs.assertContains("Skipping transfer notification for refund fees as it is not RefundCommission payment type");
         }
 
         @Test
         void shouldThrowExceptionWhenRefundEntityNotFound() {
-            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee("PaymentFee", "test");
+            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee(REFUND_COMMISSION, "test");
 
             when(mockRefundService.findRefundByExternalId(REFUND_EXTERNAL_ID)).thenReturn(Optional.empty());
 
@@ -528,7 +529,7 @@ class AdyenTransferNotificationHandlerForFeesTest {
 
         @Test
         void shouldHandleQueueExceptionWhenEmittingRefundFeeIncurredEvent() throws QueueException {
-            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee("PaymentFee", "test");
+            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee(REFUND_COMMISSION, "test");
 
             var feeAmount = adyenTransferNotification.data().amount().value();
             var refundFee = Fee.of(GATEWAY, feeAmount, null);
@@ -548,7 +549,7 @@ class AdyenTransferNotificationHandlerForFeesTest {
 
         @Test
         void shouldThrowExceptionIfARefundFeeIncurredEventCannotBeCreated() {
-            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee("PaymentFee", "test");
+            AdyenTransferNotification adyenTransferNotification = buildAdyenTransferNotificationForRefundFee(REFUND_COMMISSION, "test");
 
             RefundEntity refundEntityWithEmptyFeeList = aValidRefundEntity()
                     .withExternalId(REFUND_EXTERNAL_ID)
@@ -563,9 +564,9 @@ class AdyenTransferNotificationHandlerForFeesTest {
             logs.assertContains("Error creating REFUND_FEE_INCURRED event");
         }
 
-        private AdyenTransferNotification buildAdyenTransferNotificationForRefundFee(String paymentFee, String environment) {
+        private AdyenTransferNotification buildAdyenTransferNotificationForRefundFee(String refundCommission, String environment) {
             return buildNotification("charge-external-id-123", REFUND_EXTERNAL_ID,
-                    "refund", "refunded", paymentFee, "Refund Fee", 10L, environment);
+                    "refund", "refunded", refundCommission, "Refund Fee", 10L, environment);
         }
     }
 
