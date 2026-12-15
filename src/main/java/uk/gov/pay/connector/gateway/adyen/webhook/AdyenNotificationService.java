@@ -9,7 +9,7 @@ import uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookNotification
 import uk.gov.pay.connector.gateway.exception.AdyenNotificationException;
 import uk.gov.pay.connector.queue.tasks.TaskQueueService;
 import uk.gov.pay.connector.queue.tasks.TaskType;
-import uk.gov.pay.connector.queue.tasks.handlers.adyen.AdyenBalanceAccountUpdateNotificationHandler;
+import uk.gov.pay.connector.queue.tasks.handlers.adyen.AdyenBalanceUpdateNotificationHandler;
 import uk.gov.pay.connector.queue.tasks.handlers.adyen.AdyenBalanceReportNotificationHandler;
 import uk.gov.pay.connector.queue.tasks.model.Task;
 
@@ -29,7 +29,7 @@ public class AdyenNotificationService {
     private final AdyenNotificationValidator adyenNotificationValidator;
     private final AdyenWebhookNotificationParser adyenWebhookNotificationParser;
     private final AdyenBalanceReportNotificationHandler adyenBalanceReportNotificationHandler;
-    private final AdyenBalanceAccountUpdateNotificationHandler adyenBalanceAccountUpdateNotificationHandler;
+    private final AdyenBalanceUpdateNotificationHandler adyenBalanceUpdateNotificationHandler;
 
     private static final String LOGGING_KEY_ADYEN_EVENT = "adyen_event";
     private static final String LOGGING_KEY_ADYEN_EVENT_CODE_OR_TYPE = "adyen_event_code_or_type";
@@ -39,12 +39,12 @@ public class AdyenNotificationService {
     public AdyenNotificationService(TaskQueueService taskQueueService, AdyenNotificationValidator adyenNotificationValidator,
                                     AdyenWebhookNotificationParser adyenWebhookNotificationParser,
                                     AdyenBalanceReportNotificationHandler adyenBalanceReportNotificationHandler,
-                                    AdyenBalanceAccountUpdateNotificationHandler adyenBalanceAccountUpdateNotificationHandler) {
+                                    AdyenBalanceUpdateNotificationHandler adyenBalanceUpdateNotificationHandler) {
         this.taskQueueService = taskQueueService;
         this.adyenNotificationValidator = adyenNotificationValidator;
         this.adyenWebhookNotificationParser = adyenWebhookNotificationParser;
         this.adyenBalanceReportNotificationHandler = adyenBalanceReportNotificationHandler;
-        this.adyenBalanceAccountUpdateNotificationHandler = adyenBalanceAccountUpdateNotificationHandler;
+        this.adyenBalanceUpdateNotificationHandler = adyenBalanceUpdateNotificationHandler;
     }
 
     public boolean handleNotificationFor(String payload, String forwardedIpAddresses, String hmacSignature) {
@@ -80,7 +80,7 @@ public class AdyenNotificationService {
 
             switch (adyenWebhookNotification.event().getWebhookType()) {
                 case BALANCE_PLATFORM_REPORT -> adyenBalanceReportNotificationHandler.process(payload);
-                case BALANCE_ACCOUNT_BALANCE_UPDATED -> adyenBalanceAccountUpdateNotificationHandler.process(payload);
+                case BALANCE_UPDATED -> adyenBalanceUpdateNotificationHandler.process(payload);
                 default -> addNotificationToTaskQueue(adyenWebhookNotification, payload);
             }
 

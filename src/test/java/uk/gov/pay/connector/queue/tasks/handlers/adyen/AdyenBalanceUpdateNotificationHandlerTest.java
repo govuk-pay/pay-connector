@@ -22,21 +22,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class AdyenBalanceAccountUpdateNotificationHandlerTest {
+class AdyenBalanceUpdateNotificationHandlerTest {
 
     @Mock
     private AdyenWebhookDeserialiser adyenWebhookDeserialiser;
 
     @RegisterExtension
-    LogCapturer logs = LogCapturer.create().captureForType(AdyenBalanceAccountUpdateNotificationHandler.class);
+    LogCapturer logs = LogCapturer.create().captureForType(AdyenBalanceUpdateNotificationHandler.class);
 
     private BalanceAccountBalanceNotificationRequest balanceAccountBalanceNotificationRequest;
 
-    private AdyenBalanceAccountUpdateNotificationHandler adyenBalanceAccountUpdateNotificationHandler;
+    private AdyenBalanceUpdateNotificationHandler adyenBalanceUpdateNotificationHandler;
 
     @BeforeEach
     void setUp() {
-        adyenBalanceAccountUpdateNotificationHandler = new AdyenBalanceAccountUpdateNotificationHandler(
+        adyenBalanceUpdateNotificationHandler = new AdyenBalanceUpdateNotificationHandler(
                 adyenWebhookDeserialiser);
         balanceAccountBalanceNotificationRequest = createBalanceAccountUpdateNotificationRequest();
     }
@@ -45,14 +45,14 @@ class AdyenBalanceAccountUpdateNotificationHandlerTest {
     void shouldLogMessageWhenBalanceAccountUpdateWebhookReceived(){
         String payload = "{}";
 
-        when(adyenWebhookDeserialiser.deserialiseBalanceAccountUpdatePayload(payload))
+        when(adyenWebhookDeserialiser.deserialiseBalanceUpdatePayload(payload))
                 .thenReturn(balanceAccountBalanceNotificationRequest);
 
-        adyenBalanceAccountUpdateNotificationHandler.process(payload);
+        adyenBalanceUpdateNotificationHandler.process(payload);
 
-        verify(adyenWebhookDeserialiser).deserialiseBalanceAccountUpdatePayload(payload);
+        verify(adyenWebhookDeserialiser).deserialiseBalanceUpdatePayload(payload);
 
-        logs.assertContains("Adyen balance account has dropped below configured threshold");
+        logs.assertContains("Adyen balance has dropped below configured threshold");
     }
 
     @Test
@@ -61,17 +61,17 @@ class AdyenBalanceAccountUpdateNotificationHandlerTest {
 
         BalanceAccountBalanceNotificationRequest emptyRequest = new BalanceAccountBalanceNotificationRequest();
 
-        when(adyenWebhookDeserialiser.deserialiseBalanceAccountUpdatePayload(payload))
+        when(adyenWebhookDeserialiser.deserialiseBalanceUpdatePayload(payload))
                 .thenReturn(emptyRequest);
 
         AdyenNotificationException exception = assertThrows(AdyenNotificationException.class,
-                () -> adyenBalanceAccountUpdateNotificationHandler.process(payload)
+                () -> adyenBalanceUpdateNotificationHandler.process(payload)
         );
 
-        verify(adyenWebhookDeserialiser).deserialiseBalanceAccountUpdatePayload(payload);
+        verify(adyenWebhookDeserialiser).deserialiseBalanceUpdatePayload(payload);
 
-        assertEquals("Adyen balance account notification data is empty", exception.getMessage());
-        logs.assertDoesNotContain("Adyen balance account has dropped below configured threshold");
+        assertEquals("Adyen balance notification data is empty", exception.getMessage());
+        logs.assertDoesNotContain("Adyen balance has dropped below configured threshold");
     }
 
     private BalanceAccountBalanceNotificationRequest createBalanceAccountUpdateNotificationRequest() {

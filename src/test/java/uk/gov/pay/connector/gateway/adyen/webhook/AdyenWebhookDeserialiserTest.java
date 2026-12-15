@@ -177,7 +177,7 @@ class AdyenWebhookDeserialiserTest {
         void shouldDeserialiseBalanceAccountUpdatePayload() {
             String payload = TestTemplateResourceLoader.load(ADYEN_BALANCE_ACCOUNT_BALANCE_UPDATED_NOTIFICATION);
 
-            BalanceAccountBalanceNotificationRequest balanceAccountBalanceNotificationRequest = adyenWebhookDeserialiser.deserialiseBalanceAccountUpdatePayload(payload);
+            BalanceAccountBalanceNotificationRequest balanceAccountBalanceNotificationRequest = adyenWebhookDeserialiser.deserialiseBalanceUpdatePayload(payload);
 
             assertThat(balanceAccountBalanceNotificationRequest.getEnvironment(), is("test"));
             assertThat(balanceAccountBalanceNotificationRequest.getTimestamp().toString(), is("2026-09-24T23:40:48.616Z"));
@@ -192,7 +192,7 @@ class AdyenWebhookDeserialiserTest {
         void shouldThrowWebApplicationExceptionWhenDeserialisationFails() {
             String payload = "invalid-json";
             assertThrows(WebApplicationException.class,
-                    () -> adyenWebhookDeserialiser.deserialiseBalanceAccountUpdatePayload(payload)
+                    () -> adyenWebhookDeserialiser.deserialiseBalanceUpdatePayload(payload)
             );
         }
     }
