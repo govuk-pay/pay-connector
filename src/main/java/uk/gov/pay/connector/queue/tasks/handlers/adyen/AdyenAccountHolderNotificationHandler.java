@@ -94,7 +94,8 @@ public class AdyenAccountHolderNotificationHandler {
             if (webhookCapabilities != null) {
                 adyenAccountCapabilities.setGatewayAccount(gatewayAccount);
                 adyenAccountCapabilities.setGatewayAccountCredential(gatewayAccountCredentials);
-
+                var gatewayAccountId = gatewayAccount.getId();
+                
                 webhookCapabilities.forEach((capabilityName, capability) -> {
                     boolean isValidAndAllowed = isIsValidAndAllowed(capability);
 
@@ -121,12 +122,13 @@ public class AdyenAccountHolderNotificationHandler {
                             .setMessage("Updated Adyen capability")
                             .addKeyValue(CAPABILITY_NAME, capabilityName)
                             .addKeyValue(CAPABILITY_VALID_AND_ALLOWED, isValidAndAllowed)
+                            .addKeyValue(GATEWAY_ACCOUNT_ID, gatewayAccountId)
                             .log();
                 });
 
                 adyenAccountCapabilitiesDao.merge(adyenAccountCapabilities);
 
-                if (areAllCapabilitiesEnabled(adyenAccountCapabilities) && !gatewayAccountCredentialsDao.hasActiveCredentials(gatewayAccount.getId())) {
+                if (areAllCapabilitiesEnabled(adyenAccountCapabilities) && !gatewayAccountCredentialsDao.hasActiveCredentials(gatewayAccountId)) {
                     gatewayAccountCredentials.setState(ACTIVE);
                     gatewayAccountCredentials.setActiveStartDate(instantSource.instant());
                     gatewayAccountCredentialsDao.merge(gatewayAccountCredentials);
@@ -134,7 +136,7 @@ public class AdyenAccountHolderNotificationHandler {
                     LOGGER.atInfo()
                             .setMessage("Adyen gateway account credential is now ACTIVE")
                             .addKeyValue("account_holder_id", accountHolderId)
-                            .addKeyValue(GATEWAY_ACCOUNT_ID, gatewayAccount.getId())
+                            .addKeyValue(GATEWAY_ACCOUNT_ID, gatewayAccountId)
                             .addKeyValue("credential_external_id", gatewayAccountCredentials.getExternalId())
                             .log();
                 }
