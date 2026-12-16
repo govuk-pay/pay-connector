@@ -90,14 +90,14 @@ public class AdyenWebhookDeserialiser {
         }
     }
 
-    public BalanceAccountBalanceNotificationRequest deserialiseBalanceAccountUpdatePayload(String payload) {
+    public BalanceAccountBalanceNotificationRequest deserialiseBalanceUpdatePayload(String payload) {
         try {
             return BalanceAccountBalanceNotificationRequest.fromJson(payload);
         } catch (JsonProcessingException e) {
             LOGGER.atError()
-                    .setMessage("Error deserialising balance account notification")
+                    .setMessage("Error deserialising balance notification")
                     .log();
-            throw new WebApplicationException("Error deserialising balance account notification", e);
+            throw new WebApplicationException("Error deserialising balance notification", e);
         }
     }
 }

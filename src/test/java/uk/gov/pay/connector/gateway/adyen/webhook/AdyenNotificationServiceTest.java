@@ -17,7 +17,7 @@ import uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookEvent;
 import uk.gov.pay.connector.gateway.adyen.webhook.model.AdyenWebhookNotification;
 import uk.gov.pay.connector.gateway.exception.AdyenNotificationException;
 import uk.gov.pay.connector.queue.tasks.TaskQueueService;
-import uk.gov.pay.connector.queue.tasks.handlers.adyen.AdyenBalanceAccountUpdateNotificationHandler;
+import uk.gov.pay.connector.queue.tasks.handlers.adyen.AdyenBalanceUpdateNotificationHandler;
 import uk.gov.pay.connector.queue.tasks.handlers.adyen.AdyenBalanceReportNotificationHandler;
 import uk.gov.pay.connector.queue.tasks.model.Task;
 import uk.gov.pay.connector.util.TestTemplateResourceLoader;
@@ -69,7 +69,7 @@ class AdyenNotificationServiceTest {
     private AdyenBalanceReportNotificationHandler mockAdyenBalanceReportNotificationHandler;
 
     @Mock
-    private AdyenBalanceAccountUpdateNotificationHandler mockAdyenBalanceAccountUpdateNotificationHandler;
+    private AdyenBalanceUpdateNotificationHandler mockAdyenBalanceUpdateNotificationHandler;
 
     @RegisterExtension
     LogCapturer logs = LogCapturer.create().captureForType(AdyenNotificationService.class);
@@ -84,7 +84,7 @@ class AdyenNotificationServiceTest {
                 mockAdyenNotificationValidator,
                 mockAdyenWebhookNotificationParser,
                 mockAdyenBalanceReportNotificationHandler,
-                mockAdyenBalanceAccountUpdateNotificationHandler);
+                mockAdyenBalanceUpdateNotificationHandler);
     }
 
     @Test
@@ -241,7 +241,7 @@ class AdyenNotificationServiceTest {
         assertTrue(result);
 
         verifyNoInteractions(mockTaskQueueService);
-        verify(mockAdyenBalanceAccountUpdateNotificationHandler).process(payload);
+        verify(mockAdyenBalanceUpdateNotificationHandler).process(payload);
     }
 
     private String getNotificationWithValidHmacSignature(String eventCode) {
