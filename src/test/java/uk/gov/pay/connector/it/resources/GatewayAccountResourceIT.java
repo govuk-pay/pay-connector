@@ -6,6 +6,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import uk.gov.pay.connector.extension.AppWithPostgresAndSqsExtension;
 import uk.gov.pay.connector.gatewayaccount.model.GatewayAccountType;
 import uk.gov.pay.connector.it.dao.DatabaseFixtures;
@@ -15,6 +18,7 @@ import uk.gov.pay.connector.util.RandomIdGenerator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static io.restassured.http.ContentType.JSON;
 import static jakarta.ws.rs.core.Response.Status.CONFLICT;
@@ -32,6 +36,8 @@ import static uk.gov.pay.connector.gateway.PaymentGatewayName.ADYEN;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.EPDQ;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.STRIPE;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.WORLDPAY;
+import static uk.gov.pay.connector.gatewayaccount.model.AdyenCredentials.ADYEN_ACCOUNT_HOLDER_ID;
+import static uk.gov.pay.connector.gatewayaccount.model.AdyenCredentials.ADYEN_BALANCE_ACCOUNT_ID;
 import static uk.gov.pay.connector.gatewayaccount.model.AdyenCredentials.ADYEN_LEGAL_ENTITY_ID;
 import static uk.gov.pay.connector.gatewayaccount.model.AdyenCredentials.ADYEN_STORE_ID;
 import static uk.gov.pay.connector.gatewayaccount.model.GatewayAccount.CREDENTIALS_MERCHANT_CODE;
@@ -990,6 +996,98 @@ public class GatewayAccountResourceIT {
                 .body("accounts[0].gateway_account_id", is(Integer.valueOf(gatewayAccountId1)));
     }
 
+    @ParameterizedTest
+    @MethodSource("provideCredentialParams")
+    void shouldGetAdyenGatewayAccountsByCredentialIds(AddGatewayAccountCredentialsParams credentialsParams, String credential_id) {
+        DatabaseFixtures.withDatabaseTestHelper(app.getDatabaseTestHelper())
+                .aTestAccount()
+                .withAccountId(123L)
+                .withPaymentProvider(ADYEN.getName())
+                .withGatewayAccountCredentials(List.of(credentialsParams))
+                .insert();
+
+
+        app.givenSetup()
+                .get("/v1/api/accounts?payment_provider_account_id=" + credential_id)
+                .then()
+                .statusCode(OK.getStatusCode())
+                .body("accounts", hasSize(1))
+                .body("accounts[0].gateway_account_id", is(123));
+    }
+
+    @ParameterizedTest
+    @MethodSource("provideCredentialParams")
+    void shouldGetAdyenGatewayAccountsByCredentialIdsAndProviderName(AddGatewayAccountCredentialsParams credentialsParams, String credential_id) {
+        DatabaseFixtures.withDatabaseTestHelper(app.getDatabaseTestHelper())
+                .aTestAccount()
+                .withAccountId(123L)
+                .withPaymentProvider(ADYEN.getName())
+                .withGatewayAccountCredentials(List.of(credentialsParams))
+                .insert();
+
+
+        app.givenSetup()
+                .get("/v1/api/accounts?payment_provider_account_id=" + credential_id + "&payment_provider=adyen")
+                .then()
+                .statusCode(OK.getStatusCode())
+                .body("accounts", hasSize(1))
+                .body("accounts[0].gateway_account_id", is(123));
+    }
+
+    @Test
+    void shouldReturnAnEmptyResponseWhenSearchingGatewayAccountByAdyenCredentialIDsThatDoNotExist() {
+        testHelpers.createGatewayAccount(aCreateGatewayAccountPayloadBuilder()
+                .withProvider("adyen")
+                .build());
+
+        testHelpers.createGatewayAccount(aCreateGatewayAccountPayloadBuilder()
+                .withProvider("worldpay")
+                .build());
+
+        app.givenSetup()
+                .get("/v1/api/accounts?payment_provider_account_id=le-does-not-exist123")
+                .then()
+                .statusCode(OK.getStatusCode())
+                .body("accounts", hasSize(0));
+    }
+    
+    private static Stream<Arguments> provideCredentialParams() {
+
+        AddGatewayAccountCredentialsParams  credentialParamsWithLEI =  anAddGatewayAccountCredentialsParams()
+                .withPaymentProvider(ADYEN.getName())
+                .withGatewayAccountId(123L)
+                .withState(CREATED)
+                .withCredentials(Map.of(
+                        ADYEN_STORE_ID, "store-id",
+                        ADYEN_LEGAL_ENTITY_ID, "adyen_legal_entity_id"
+                )).build();
+
+        AddGatewayAccountCredentialsParams  credentialParamsWithAHI = anAddGatewayAccountCredentialsParams()
+                .withPaymentProvider(ADYEN.getName())
+                .withGatewayAccountId(123L)
+                .withState(CREATED)
+                .withCredentials(Map.of(
+                        ADYEN_STORE_ID, "store-id",
+                        ADYEN_ACCOUNT_HOLDER_ID, "adyen_account_holder_id"
+                )).build();
+
+        AddGatewayAccountCredentialsParams  credentialParamsWithBAI =    anAddGatewayAccountCredentialsParams()
+                .withPaymentProvider(ADYEN.getName())
+                .withGatewayAccountId(123L)
+                .withState(CREATED)
+                .withCredentials(Map.of(
+                        ADYEN_STORE_ID, "store-id",
+                        ADYEN_BALANCE_ACCOUNT_ID, "adyen_balance_account_id"
+                )).build();
+
+        var credentialsWithIdKey = Map.of(
+                credentialParamsWithLEI, "adyen_legal_entity_id", 
+                credentialParamsWithAHI, "adyen_account_holder_id", 
+                credentialParamsWithBAI, "adyen_balance_account_id");
+        
+        return credentialsWithIdKey.entrySet().stream().map(entry -> Arguments.of(entry.getKey(), entry.getValue()));
+    }
+
     @Test
     void shouldReturn422ForMotoEnabledNotBooleanValue() {
         app.givenSetup()
@@ -1041,7 +1139,7 @@ public class GatewayAccountResourceIT {
                 .get("/v1/api/accounts?payment_provider=blah")
                 .then()
                 .statusCode(422)
-                .body("message[0]", is("Parameter [payment_provider] must be one of 'sandbox', 'worldpay', 'smartpay', 'epdq' or 'stripe'"));
+                .body("message[0]", is("Parameter [payment_provider] must be one of 'sandbox', 'worldpay', 'smartpay', 'epdq' or 'stripe' or 'adyen'"));
     }
 
     @Test

@@ -56,7 +56,10 @@ import static org.hamcrest.collection.IsMapWithSize.anEmptyMap;
                         "where gac.gateway_account_id = ga.id and gac.stripe_account_id = #paymentProviderAccountId" +
                         "    or gac.one_off_merchant_code = #paymentProviderAccountId" +
                         "    or gac.recurring_cit_merchant_code = #paymentProviderAccountId" +
-                        "    or gac.recurring_mit_merchant_code = #paymentProviderAccountId) a)")
+                        "    or gac.recurring_mit_merchant_code = #paymentProviderAccountId" +   
+                        "    or gac.adyen_balance_account_id = #paymentProviderAccountId" +
+                        "    or gac.adyen_account_holder_id = #paymentProviderAccountId" +
+                        "    or gac.adyen_legal_entity_id = #paymentProviderAccountId) a)")
         );
     }
 
