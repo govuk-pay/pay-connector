@@ -2309,4 +2309,20 @@
                 UNIQUE (gateway_account_id, gateway_account_credential_id);</sql>
     </changeSet>
 
+    <changeSet id="create stored columns for gateway_account_credentials adyen_legal_entity_id, adyen_balance_account_id and adyen_account_holder_id credentials json field" author="">
+        <sql>
+            ALTER TABLE gateway_account_credentials
+                ADD COLUMN adyen_legal_entity_id TEXT GENERATED ALWAYS AS ((credentials :: jsonb)->> 'legal_entity_id') STORED,
+                ADD COLUMN adyen_balance_account_id TEXT GENERATED ALWAYS AS ((credentials :: jsonb)->> 'balance_account_id') STORED,
+                ADD COLUMN adyen_account_holder_id TEXT GENERATED ALWAYS AS ((credentials :: jsonb)->> 'account_holder_id') STORED;
+        </sql>
+    </changeSet>
+
+    <changeSet id="create index on gateway_account_credentials for adyen_legal_entity_id, adyen_balance_account_id and adyen_account_holder_id" runInTransaction="false" author="">
+        <sql>
+            CREATE INDEX CONCURRENTLY idx_adyen_legal_entity_id ON gateway_account_credentials (adyen_legal_entity_id);
+            CREATE INDEX CONCURRENTLY idx_adyen_balance_account_id ON gateway_account_credentials (adyen_balance_account_id);
+            CREATE INDEX CONCURRENTLY idx_adyen_account_holder_id ON gateway_account_credentials (adyen_account_holder_id);</sql>
+    </changeSet>
+
 </databaseChangeLog>
