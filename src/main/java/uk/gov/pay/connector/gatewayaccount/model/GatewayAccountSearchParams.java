@@ -6,10 +6,10 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.PropertyNamingStrategies;
 import com.fasterxml.jackson.databind.annotation.JsonNaming;
 import io.swagger.v3.oas.annotations.media.Schema;
-import org.apache.commons.lang3.StringUtils;
-
 import jakarta.validation.constraints.Pattern;
 import jakarta.ws.rs.QueryParam;
+import org.apache.commons.lang3.StringUtils;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -86,8 +86,8 @@ public class GatewayAccountSearchParams {
     private String type;
 
     @QueryParam("payment_provider")
-    @Pattern(regexp = "sandbox|worldpay|smartpay|epdq|stripe",
-            message = "Parameter [payment_provider] must be one of 'sandbox', 'worldpay', 'smartpay', 'epdq' or 'stripe'")
+    @Pattern(regexp = "sandbox|worldpay|smartpay|epdq|stripe|adyen",
+            message = "Parameter [payment_provider] must be one of 'sandbox', 'worldpay', 'smartpay', 'epdq' or 'stripe' or 'adyen'")
     @JsonProperty("payment_provider")
     @Schema(example = "live", description = "The accounts will be filtered by payment provider if this parameter is provided. One of \"sandbox\" or \"worldpay\", \"smartpay\", \"epdq\" or \"stripe\"")
     private String paymentProvider;
@@ -224,7 +224,10 @@ public class GatewayAccountSearchParams {
                     "    where gac.gateway_account_id = ga.id and gac.stripe_account_id = #" + PAYMENT_PROVIDER_ACCOUNT_ID_SQL_FIELD +
                     "    or gac.one_off_merchant_code = #" + PAYMENT_PROVIDER_ACCOUNT_ID_SQL_FIELD +
                     "    or gac.recurring_cit_merchant_code = #" + PAYMENT_PROVIDER_ACCOUNT_ID_SQL_FIELD +
-                    "    or gac.recurring_mit_merchant_code = #" + PAYMENT_PROVIDER_ACCOUNT_ID_SQL_FIELD + ") a" +
+                    "    or gac.recurring_mit_merchant_code = #" + PAYMENT_PROVIDER_ACCOUNT_ID_SQL_FIELD +
+                    "    or gac.adyen_balance_account_id = #" + PAYMENT_PROVIDER_ACCOUNT_ID_SQL_FIELD +
+                    "    or gac.adyen_account_holder_id = #" + PAYMENT_PROVIDER_ACCOUNT_ID_SQL_FIELD +
+                    "    or gac.adyen_legal_entity_id = #" + PAYMENT_PROVIDER_ACCOUNT_ID_SQL_FIELD + ") a" +
                     ")");
         }
         if (StringUtils.isNotEmpty(providerSwitchEnabled)) {

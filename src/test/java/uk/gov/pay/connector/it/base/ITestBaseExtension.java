@@ -49,6 +49,8 @@ import static uk.gov.pay.connector.charge.model.domain.ChargeStatus.ENTERING_CAR
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.ADYEN;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.STRIPE;
 import static uk.gov.pay.connector.gateway.PaymentGatewayName.WORLDPAY;
+import static uk.gov.pay.connector.gatewayaccount.model.GatewayAccount.CREDENTIALS_ADYEN_ACCOUNT_HOLDER_ID;
+import static uk.gov.pay.connector.gatewayaccount.model.GatewayAccount.CREDENTIALS_ADYEN_BALANCE_ACCOUNT_ID;
 import static uk.gov.pay.connector.gatewayaccount.model.GatewayAccount.CREDENTIALS_ADYEN_LEGAL_ENTITY_ID;
 import static uk.gov.pay.connector.gatewayaccount.model.GatewayAccount.CREDENTIALS_ADYEN_STORE_ID;
 import static uk.gov.pay.connector.gatewayaccount.model.GatewayAccount.CREDENTIALS_MERCHANT_CODE;
@@ -165,8 +167,11 @@ public class ITestBaseExtension implements BeforeEachCallback, BeforeAllCallback
         if (paymentProvider.equals(STRIPE.getName())) {
             credentials = Map.of(CREDENTIALS_STRIPE_ACCOUNT_ID, "stripe-account-id");
         } else if (paymentProvider.equals(ADYEN.getName())) {
-            credentials = Map.of(CREDENTIALS_ADYEN_LEGAL_ENTITY_ID, "legal_entity_id",
-                    CREDENTIALS_ADYEN_STORE_ID, "test-store-id");
+            credentials = Map.of(
+                    CREDENTIALS_ADYEN_LEGAL_ENTITY_ID, "legal_entity_id",
+                    CREDENTIALS_ADYEN_STORE_ID, "test-store-id",
+                    CREDENTIALS_ADYEN_ACCOUNT_HOLDER_ID, "account_holder_id",
+                    CREDENTIALS_ADYEN_BALANCE_ACCOUNT_ID, "balance_account_id");
         } else if (paymentProvider.equals(WORLDPAY.getName())) {
             credentials = Map.of(
                     ONE_OFF_CUSTOMER_INITIATED, Map.of(

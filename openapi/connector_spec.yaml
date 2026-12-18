@@ -101,7 +101,7 @@ paths:
             \ parameter is provided. One of \"sandbox\" or \"worldpay\", \"smartpay\"\
             , \"epdq\" or \"stripe\""
           example: live
-          pattern: sandbox|worldpay|smartpay|epdq|stripe
+          pattern: sandbox|worldpay|smartpay|epdq|stripe|adyen
       - in: query
         name: payment_provider_account_id
         schema:
