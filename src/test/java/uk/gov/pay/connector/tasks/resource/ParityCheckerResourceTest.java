@@ -79,7 +79,7 @@ class ParityCheckerResourceTest {
                 .request()
                 .post(Entity.json(""));
 
-        assertThat(response.getStatus(), is(Response.Status.NOT_FOUND.getStatusCode()));
+        assertThat(response.getStatus(), is(Response.Status.BAD_REQUEST.getStatusCode()));
     }
 
 }

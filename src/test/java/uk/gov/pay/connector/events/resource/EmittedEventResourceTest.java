@@ -73,7 +73,7 @@ class EmittedEventResourceTest {
                 .request()
                 .post(Entity.json(""));
 
-        assertThat(response.getStatus(), is(Status.NOT_FOUND.getStatusCode()));
+        assertThat(response.getStatus(), is(Status.BAD_REQUEST.getStatusCode()));
     }
 
     @Test
